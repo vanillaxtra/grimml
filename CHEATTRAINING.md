@@ -31,6 +31,7 @@ This is where i can keep track of the different clients i have run cheats on and
 | 13/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.80 MISS_CHANCE:5 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 8:15 | m42852fa8 | notauthorised | bot | 3 |
 | 14/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.9 MISS_CHANCE:3 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 10:22 | m4ca53577 | notauthorised | bot | 4 |
 | 28/11/26 | Kill Aura | HUMANIZED:TRUE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 7:12 | m71ac0f6c | notauthorised | bot2 | 4 |
+| 28/11/26 | Kill Aura | HUMANIZED:FALSE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 10:41 | md48e6cee | notauthorised | bot2 | 4 |
 |  |  |  |  |  |  |  |  |
 | 02/11/26 | Auto Mace | HORS_TARGET_DISTANCE:5.0 MIN_FALL_DISTANCE:10 STUNSLAM:FALSE SILENT_AIM:TRUE SWAP_BACK:FALSE | 4:36 | m89ff4396 | notauthorised | afk alt | 3 |
 |  |  |  |  |  |  |  |  |
