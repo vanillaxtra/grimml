@@ -174,6 +174,7 @@ This is where i can keep track of the different clients i have run cheats on and
 | Date | Module | Settings | Duration | ID | By | Opponent | Schema Version |
 | -------- | ------- | ------- | ------- | ------- | ------- | ------- | ------- |
 | 21/11/26 | Killaura | ALL:0 | 6:29 | me72e2bd4 | notauthorised | r_uzk | 4 |
+| 28/11/26 | Killaura | ALL:0 |  8:19 | mbde1d9a4 | notauthorised | bot2 | 4 |
 
 ## MISC
 | Date | Module | Settings | Duration | ID | By | Opponent | Schema Version |
