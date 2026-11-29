@@ -33,6 +33,7 @@ public final class BanLabelService {
             return;
         }
         long now = System.currentTimeMillis();
+        last.values().removeIf(stamp -> now - stamp >= DEDUPE_MS);
         Long prev = last.put(uuid, now);
         if (prev != null && now - prev < DEDUPE_MS) {
             return;
@@ -51,7 +52,7 @@ public final class BanLabelService {
         if (buf != null) {
             long nanos = System.nanoTime();
             int tick = plugin.clock().tick();
-            buf.writeEvent(RecordTypes.MARKER, tick, plugin.clock().nsOffset(nanos), buf.nextOrder(tick), nanos,
+            buf.writeEvent(RecordTypes.MARKER, tick, plugin.clock().nsOffset(nanos), buf.peekOrder(), nanos,
                     BinaryFormat.hashCheckName(LABEL), 1, BinaryFormat.hashCheckName(source), BinaryFormat.hashCheckName(reason), 0, 0);
         }
         plugin.getLogger().info("suspect backfill " + anon36 + " source " + source);

@@ -47,7 +47,7 @@ public final class TaxonomyLoader {
                 modules.put(name, new ModuleSpec(name, grim, settings));
             }
         }
-        return new Taxonomy(version, hash, List.copyOf(clients), Map.copyOf(modules), List.copyOf(clientNames));
+        return new Taxonomy(version, hash, List.copyOf(clients), java.util.Collections.unmodifiableMap(modules), List.copyOf(clientNames));
     }
 
     static Map<String, SettingSpec> parseSettings(ConfigurationSection sec) {

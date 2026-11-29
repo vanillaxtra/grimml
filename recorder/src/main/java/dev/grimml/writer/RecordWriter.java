@@ -89,7 +89,6 @@ public final class RecordWriter {
     public void stop() {
         running.set(false);
         scheduler.shutdown();
-        cycle();
         try {
             if (!scheduler.awaitTermination(2, TimeUnit.SECONDS)) {
                 scheduler.shutdownNow();
@@ -98,6 +97,7 @@ public final class RecordWriter {
             Thread.currentThread().interrupt();
             scheduler.shutdownNow();
         }
+        cycle();
     }
 
     public CombatSnapshot borrow() {
@@ -180,6 +180,14 @@ public final class RecordWriter {
     }
 
     private void cycle() {
+        try {
+            runCycle();
+        } catch (Throwable t) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "recording writer cycle failed", t);
+        }
+    }
+
+    private void runCycle() {
         if (!isPaused()) {
             FightAssembler a = assembler.get();
             if (a != null) {

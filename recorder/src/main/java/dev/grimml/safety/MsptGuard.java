@@ -18,6 +18,10 @@ public final class MsptGuard {
 
     public void check() {
         if (config.msptPauseThreshold() <= 0) {
+            RecordWriter idleWriter = plugin.writer();
+            if (idleWriter != null && idleWriter.isPaused(RecordWriter.PAUSE_MSPT)) {
+                idleWriter.setPaused(RecordWriter.PAUSE_MSPT, false);
+            }
             return;
         }
         long now = System.currentTimeMillis();

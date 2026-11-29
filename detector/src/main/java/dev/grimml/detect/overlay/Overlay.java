@@ -49,6 +49,11 @@ import java.util.function.IntSupplier;
  */
 public final class Overlay extends PacketListenerAbstract {
 
+    @SuppressWarnings("deprecation")
+    private static com.github.retrooper.packetevents.protocol.entity.data.EntityDataType<String> textComponent() {
+        return EntityDataTypes.COMPONENT;
+    }
+
     public record Settings(boolean enabled, float height, float scale, int maxLines, long keepMs, boolean showWatching,
                            boolean seeThrough, int background, String flagged, String watching, String rule) {
         public static final long LIVE_KEEP_MS = 30_000L;
@@ -306,7 +311,7 @@ public final class Overlay extends PacketListenerAbstract {
                 mount(v, h, json);
             } else if (!json.equals(v.sentJson.get(h.targetEntity))) {
                 v.user.sendPacketSilently(new WrapperPlayServerEntityMetadata(h.fakeId,
-                        List.of(new EntityData<>(23, EntityDataTypes.COMPONENT, json))));
+                        List.of(new EntityData<>(23, textComponent(), json))));
                 v.sentJson.put(h.targetEntity, json);
             }
         }
@@ -331,7 +336,7 @@ public final class Overlay extends PacketListenerAbstract {
         d.add(new EntityData<>(15, EntityDataTypes.BYTE, (byte) 3));                                // billboard: center
         d.add(new EntityData<>(16, EntityDataTypes.INT, (15 << 4) | (15 << 20)));                    // full bright
         d.add(new EntityData<>(18, EntityDataTypes.FLOAT, 0f));                                     // no shadow
-        d.add(new EntityData<>(23, EntityDataTypes.COMPONENT, json));                               // text
+        d.add(new EntityData<>(23, textComponent(), json));                               // text
         d.add(new EntityData<>(25, EntityDataTypes.INT, s.background()));                          // background ARGB
         d.add(new EntityData<>(27, EntityDataTypes.BYTE, (byte) (0x01 | (s.seeThrough() ? 0x02 : 0)))); // shadowed text
         v.user.sendPacketSilently(new WrapperPlayServerEntityMetadata(h.fakeId, d));
@@ -365,7 +370,7 @@ public final class Overlay extends PacketListenerAbstract {
                 && type != PacketType.Play.Server.JOIN_GAME) {
             return;
         }
-        if (event.isCancelled()) {
+        if (!settings.enabled() || event.isCancelled()) {
             return;
         }
         User user = event.getUser();
