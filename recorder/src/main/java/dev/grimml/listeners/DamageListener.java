@@ -63,13 +63,13 @@ public final class DamageListener implements Listener {
                 attackerAnon = abuf.anonPlayerId;
                 weapon = abuf.inv.heldCat();
                 fall = abuf.fallMilli;
-                int ord = abuf.nextOrder(tick);
+                int ord = abuf.peekOrder();
                 abuf.writeEvent(RecordTypes.DAMAGE, tick, clock.nsOffset(nanos), ord, nanos,
                         vbuf.anonPlayerId, raw, fin, packFlags(crit, blocked, event), weapon, fall);
                 abuf.markCombat(nanos, plugin.config().postCombatSeconds() * 1_000_000_000L, RecordTypes.TRIGGER_DAMAGE);
             }
         }
-        int ord = vbuf.nextOrder(tick);
+        int ord = vbuf.peekOrder();
         int hpBefore = (int) Math.round(victim.getHealth() * 100);
         vbuf.writeEvent(RecordTypes.DAMAGE, tick, clock.nsOffset(nanos), ord, nanos,
                 attackerAnon, raw, fin, packFlags(crit, blocked, event) | (1 << 8), weapon, hpBefore);
@@ -105,7 +105,7 @@ public final class DamageListener implements Listener {
         }
         long nanos = System.nanoTime();
         int tick = clock.tick();
-        int ord = buf.nextOrder(tick);
+        int ord = buf.peekOrder();
         buf.writeEvent(RecordTypes.DAMAGE, tick, clock.nsOffset(nanos), ord, nanos,
                 0L, (int) Math.round(event.getDamage() * 100), (int) Math.round(event.getFinalDamage() * 100),
                 event.getCause().ordinal(), 0, 0);

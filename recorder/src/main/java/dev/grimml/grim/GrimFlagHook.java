@@ -32,6 +32,19 @@ public final class GrimFlagHook {
         this.flags = flags;
     }
 
+    public void disable() {
+        GrimAbstractAPI current = api;
+        GrimPlugin owner = grim;
+        if (current == null || owner == null) {
+            return;
+        }
+        try {
+            current.getEventBus().unregisterAllListeners(owner);
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().fine("grim listeners already gone: " + e.getMessage());
+        }
+    }
+
     public void enable() {
         try {
             api = GrimAPIProvider.get();
@@ -110,7 +123,7 @@ public final class GrimFlagHook {
             return;
         }
         try {
-            GrimUser user = api.getGrimUser(player);
+            GrimUser user = api.getGrimUser(player.getUniqueId());
             if (user == null) {
                 return;
             }

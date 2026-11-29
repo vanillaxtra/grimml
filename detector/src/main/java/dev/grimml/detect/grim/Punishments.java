@@ -37,8 +37,8 @@ public final class Punishments {
     // adds one violation of checkName to every group that covers it and returns the thresholds reached.
     public List<Fired> flag(UUID player, String checkName, List<Group> groups, long nowMs) {
         List<Fired> out = new ArrayList<>();
-        Map<String, double[]> mine = counts.computeIfAbsent(player, k -> new ConcurrentHashMap<>());
-        synchronized (mine) {
+        counts.compute(player, (key, existing) -> {
+            Map<String, double[]> mine = existing == null ? new ConcurrentHashMap<>() : existing;
             for (Group g : groups) {
                 if (!g.covers(checkName)) {
                     continue;
@@ -60,7 +60,8 @@ public final class Punishments {
                     out.add(new Fired(g, reached, cmds));
                 }
             }
-        }
+            return mine;
+        });
         return out;
     }
 
@@ -70,7 +71,23 @@ public final class Punishments {
         return c == null ? 0.0 : c[0];
     }
 
-    public void forget(UUID player) {
-        counts.remove(player);
+    public void prune(List<Group> groups, long nowMs) {
+        Map<String, Double> decayByGroup = new java.util.HashMap<>();
+        for (Group g : groups) {
+            decayByGroup.put(g.name(), g.decayPerMinute());
+        }
+        for (UUID player : counts.keySet()) {
+            counts.computeIfPresent(player, (key, mine) -> {
+                mine.entrySet().removeIf(entry -> {
+                    Double decay = decayByGroup.get(entry.getKey());
+                    if (decay == null) {
+                        return true;
+                    }
+                    double[] c = entry.getValue();
+                    return decay > 0 && c[0] - (nowMs - c[1]) / 60_000.0 * decay <= 0.0;
+                });
+                return mine.isEmpty() ? null : mine;
+            });
+        }
     }
 }

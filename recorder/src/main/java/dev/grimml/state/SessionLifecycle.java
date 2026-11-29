@@ -26,7 +26,10 @@ public final class SessionLifecycle implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+        startSession(event.getPlayer());
+    }
+
+    public void startSession(Player player) {
         PlayerRingBuffer buf = registry.getOrCreate(player);
         buf.bedrock = geyser.isBedrock(player);
         buf.clientBrand = player.getClientBrandName() == null ? "" : player.getClientBrandName();

@@ -9,17 +9,20 @@ public final class LiteBansBridge {
 
     private LiteBansBridge() {}
 
-    public static void enableIfPresent(GrimMLPlugin plugin, BanLabelService labels) {
+    public static Runnable enableIfPresent(GrimMLPlugin plugin, BanLabelService labels) {
         if (Bukkit.getPluginManager().getPlugin("LiteBans") == null) {
-            return;
+            return () -> {};
         }
         try {
             Class.forName("litebans.api.Events", false, plugin.getClass().getClassLoader());
-            new LiteBansHook(plugin, labels).enable();
+            LiteBansHook hook = new LiteBansHook(plugin, labels);
+            hook.enable();
+            return hook::disable;
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
             plugin.getLogger().info("litebans api not visible; combat ban labels skipped");
         } catch (Exception e) {
             plugin.getLogger().info("litebans hook skipped: " + e.getMessage());
         }
+        return () -> {};
     }
 }

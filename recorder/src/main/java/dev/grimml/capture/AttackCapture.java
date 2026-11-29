@@ -17,6 +17,11 @@ public final class AttackCapture {
         this.plugin = plugin;
     }
 
+    @SuppressWarnings("deprecation")
+    private static java.util.Optional<com.github.retrooper.packetevents.util.Vector3f> interactTarget(WrapperPlayClientInteractEntity pkt) {
+        return pkt.getTarget();
+    }
+
     public void onInteract(PacketReceiveEvent event, PlayerRingBuffer buf, TickClock clock, long nanos) {
         var pkt = new WrapperPlayClientInteractEntity(event);
         if (pkt.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
@@ -30,7 +35,7 @@ public final class AttackCapture {
         int sneak = pkt.isSneaking().orElse(false) ? 1 : 0;
         int hitPacked = 0;
         int hx = 0, hy = 0, hz = 0;
-        var target = pkt.getTarget();
+        var target = interactTarget(pkt);
         if (target.isPresent()) {
             var v = target.get();
             hitPacked = packHit(v.x, v.y, v.z);

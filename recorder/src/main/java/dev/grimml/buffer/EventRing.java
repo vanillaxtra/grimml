@@ -51,7 +51,7 @@ public final class EventRing {
         write(t, tk, nsOff, ord, nano, aa, bb, cc, dd, ee, ff, pingMs, 0, 0, 0, 0, 0);
     }
 
-    public void write(byte t, int tk, int nsOff, int ord, long nano, long aa, int bb, int cc, int dd, int ee, int ff, int pingMs,
+    public synchronized void write(byte t, int tk, int nsOff, int ord, long nano, long aa, int bb, int cc, int dd, int ee, int ff, int pingMs,
                       int cTick, int gg, int hh, int ii, int jj) {
         int i = write;
         int s = seq.get(i);

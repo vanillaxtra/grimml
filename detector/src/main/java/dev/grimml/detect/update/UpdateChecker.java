@@ -234,4 +234,9 @@ public final class UpdateChecker implements Listener {
             });
         }
     }
+
+    public void shutdown() {
+        org.bukkit.event.HandlerList.unregisterAll(this);
+        http.shutdownNow();
+    }
 }

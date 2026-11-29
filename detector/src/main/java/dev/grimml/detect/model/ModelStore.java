@@ -20,6 +20,8 @@ import java.util.logging.Logger;
 
 public final class ModelStore {
 
+    private volatile int rejectedVersion = Integer.MIN_VALUE;
+
     private static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
 
     private final Path cacheDir;
@@ -72,12 +74,13 @@ public final class ModelStore {
         if (manifestUrl == null || manifestUrl.isBlank()) {
             return false;
         }
+        int version = Integer.MIN_VALUE;
         try {
             URI base = URI.create(manifestUrl.trim());
             byte[] mBytes = get(base);
             JsonObject mj = ModelSet.parseManifest(mBytes);
-            int version = mj.get("version").getAsInt();
-            if (version <= current.version()) {
+            version = mj.get("version").getAsInt();
+            if (version <= current.version() || version == rejectedVersion) {
                 return false;
             }
             Map<String, byte[]> got = new HashMap<>();
@@ -95,6 +98,9 @@ public final class ModelStore {
             onNew.accept(set);
             return true;
         } catch (Exception e) {
+            if (!(e instanceof IOException) && version != Integer.MIN_VALUE) {
+                rejectedVersion = version;
+            }
             fail("model update failed, keeping version " + current.version() + ": " + e.getMessage());
             return false;
         }
@@ -164,5 +170,9 @@ public final class ModelStore {
             throw new IOException("bundled file missing: " + name);
         }
         return b;
+    }
+
+    public void shutdown() {
+        http.shutdownNow();
     }
 }

@@ -122,8 +122,13 @@ public final class GrimBridge {
         checks.remove(player);
     }
 
+    public void prunePunishments(long nowMs) {
+        punish.prune(groups(), nowMs);
+    }
+
     public void shutdown() {
         webhookThread.shutdownNow();
+        http.shutdownNow();
     }
 
     public static String friendly(String checkName) {

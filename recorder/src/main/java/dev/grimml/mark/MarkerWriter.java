@@ -25,17 +25,17 @@ public final class MarkerWriter {
             packed = RecordTypes.MARKER_INTERRUPTED | (RecordTypes.SOURCE_STAFF << 8) | ((kvCount & 0xff) << 16);
         }
         int settings = hashKv(kv);
-        buf.writeEvent(RecordTypes.MARKER, tick, clock.nsOffset(nanos), buf.nextOrder(tick), nanos,
+        buf.writeEvent(RecordTypes.MARKER, tick, clock.nsOffset(nanos), buf.peekOrder(), nanos,
                 wall, packed, labelId, clientId, moduleId, settings);
         for (String pair : kv) {
             int eq = pair.indexOf('=');
             String key = eq > 0 ? pair.substring(0, eq) : pair;
             String val = eq > 0 ? pair.substring(eq + 1) : "";
-            buf.writeEvent(RecordTypes.MARKER_KV, tick, clock.nsOffset(nanos), buf.nextOrder(tick), nanos,
+            buf.writeEvent(RecordTypes.MARKER_KV, tick, clock.nsOffset(nanos), buf.peekOrder(), nanos,
                     BinaryFormat.hashCheckName(key), BinaryFormat.hashCheckName(val), 0, 0, 0, 0);
         }
         if (hasId) {
-            buf.writeEvent(RecordTypes.MARKER_KV, tick, clock.nsOffset(nanos), buf.nextOrder(tick), nanos,
+            buf.writeEvent(RecordTypes.MARKER_KV, tick, clock.nsOffset(nanos), buf.peekOrder(), nanos,
                     BinaryFormat.hashCheckName("mark-id"), BinaryFormat.hashCheckName(markId), 0, 0, 0, 0);
         }
         buf.markCombat(nanos, postNanos, RecordTypes.TRIGGER_MARKER);
