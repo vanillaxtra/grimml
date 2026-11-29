@@ -220,3 +220,9 @@ mcebfac2b,CHEAT,prestige,Silent Aim,CONTINOUS_TRACKING:FALSE,1795551409137,17955
 m659d4e1d,LEGIT_CONFIRMED,,LEGIT,,1795551965137,1795552519137,false,false,"schema 4, main account vs bot2 (9:15); start/end = first/last window"
 m3bd5b753,CHEAT,prestige,Triggerbot,DELAY_MIN_MS:0 DELAY_MAX_MS:0 MISS_CHANCE:0 COOLDOWN_MIN_PERCENT:88 COOLDOWN_MAX_PERCENT:100,1795556111137,1795556633137,false,false,"schema 4, vs bot2 (8:43); start/end = first/last window"
 m20c1d5c4,CHEAT,prestige,Triggerbot,DELAY_MIN_MS:15 DELAY_MAX_MS:40 MISS_CHANCE:0 COOLDOWN_MIN_PERCENT:88 COOLDOWN_MAX_PERCENT:100,1795559251137,1795559803137,false,false,"schema 4, vs bot2 (9:15); start/end = first/last window"
+
+# 2026-11-28 Prestige/Vape vs bot2, schema 4; start = in-file marker, end = last window epoch
+m71ac0f6c,CHEAT,prestige,Kill Aura,HUMANIZED:TRUE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100,1795898168500,1795898592160,false,false,"schema 4, vs bot2"
+md48e6cee,CHEAT,prestige,Kill Aura,HUMANIZED:FALSE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100,1795907073677,1795907706160,false,false,"schema 4, vs bot2"
+mbde1d9a4,CHEAT,vape,Kill Aura,ALL:0,1795908918438,1795909408160,false,false,"schema 4, vs bot2"
+m32255cf7,CHEAT,vape,Triggerbot,RANDOMISATION:NORMAL MOUSE_OVER_DELAY_MIN_MS:0 MOUSE_OVER_DELAY_MAX_MS:100,1795909544215,1795910052160,false,false,"schema 4, vs bot2"

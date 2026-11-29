@@ -1,7 +1,7 @@
 {
-  "version": 11,
-  "published": "2026-11-26 18:19 UTC",
-  "source_run": "silent_aim/20261125_141551",
+  "version": 12,
+  "published": "2026-11-29 00:39 UTC",
+  "source_run": "kill_aura/20261129_003827",
   "models": [
     {
       "module": "Aim Assist",
@@ -51,11 +51,12 @@
       "model": "kill_aura.txt",
       "meta": "kill_aura.json",
       "enabled": true,
-      "alert_share": 0.28,
-      "held_out_core_auc": 0.802,
-      "cheat_sessions_caught": "7/8",
-      "model_sha256": "5f1666623a95e16ec15e62de9c146346c973b8a81b21b79df342e2b1410782b2",
-      "meta_sha256": "9677e9853596f6914c899b3b026a4720955ab6eecf1e26a3064959ff34baeb0a"
+      "alert_share": 0.37,
+      "held_out_core_auc": 0.939,
+      "cheat_sessions_caught": "9/9",
+      "source_run": "kill_aura/20261129_003827",
+      "model_sha256": "11a140adf895fcf907c57a32273593710ab29c4edd5e8e6dc59de75466438f58",
+      "meta_sha256": "c86c59272856bbe744729688dc92bbc6176365923830c62550a567fc38b76a37"
     }
   ]
 }

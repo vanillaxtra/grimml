@@ -30,6 +30,11 @@ modules:
   Kill Aura:
     families: [aim_, grid_, trig_, click_, flick_]
     train_clients: [prestige, doomsday, grim, vape]   # vape: me72e2db4 (2026-11-21, Vape V4)
+    schema4: true   # 2026-11-29: user approved; the core-only model flagged 28% of real players
+    # 2026-11-29: user approved. Cheat clients pace their packets differently (bt_gap_p95_ms 56-58 ms vs 52 ms legit),
+    # so the bt_ timing features are matched in thirds too; the model never sees them, this keeps the aim features
+    # from picking up the client.
+    match_cols: [attack_count, event_count, bt_rtt_mean, bt_rtt_std, bt_pong_burst_frac, bt_gap_p95_ms, bt_burst_mean]
   Triggerbot:
     families: [trig_, click_]
     schema4: true

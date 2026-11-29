@@ -66,7 +66,7 @@ public final class ParitySelfCheck {
                     }
                 }
             }
-            for (String kv : part[2].split(";")) {
+            for (String kv : part[2].isEmpty() ? new String[0] : part[2].split(";")) {   // no core-only model: features only
                 String[] p = kv.split("=");
                 ModuleModel m = byCheck.get(p[0]);
                 if (m == null) {

@@ -46,6 +46,8 @@ not compute. A 1.1.0 server that downloads it refuses the whole model set and ke
 
 ### Changed
 
+- **Kill Aura model (models v12)** now uses the aim, grid, trigger, click and flick features. On real servers it
+  flags 4% of players instead of 20%; it alerts at 37% of a fight's windows (was 28%).
 - **AimGrid no longer flags non-linear mice** (Enhance pointer precision, Raw Accel, custom curves): each player's
   own off-grid rate outside fights sets their legit rate, fights are only tested once that baseline exists, players
   over 8% are skipped, and flicks over 20 steps per tick are ignored. New `aim-grid` settings: `baseline-margin`,

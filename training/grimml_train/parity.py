@@ -38,7 +38,9 @@ def main() -> None:
         boosters[e["check"]] = (lgb.Booster(model_file=str(MODELS / e["model"])), meta["features"])
     # the core fixture uses the core-only models (schema 4 models are checked by export_schema4)
     from grimml_train.features.extract import FEATURE_COLUMNS
-    names = next(cols for _, cols in boosters.values() if set(cols) <= set(FEATURE_COLUMNS))
+    # with no core-only model left (models v12: all schema 4), the fixture still checks the 13 core features
+    names = next((cols for _, cols in boosters.values() if set(cols) <= set(FEATURE_COLUMNS)),
+                 [c for c in next(iter(boosters.values()))[1] if c in FEATURE_COLUMNS])
 
     files = sorted(f.path for f in os.scandir(FOLDER) if any(f"_{m}_" in f.name for m in MARKS))
     rng = np.random.default_rng(7)
