@@ -30,6 +30,8 @@ This is where i can keep track of the different clients i have run cheats on and
 | 13/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.90 MISS_CHANCE:2 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 6:09 | m648546aa | notauthorised | bot | 3 |
 | 13/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.80 MISS_CHANCE:5 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 8:15 | m42852fa8 | notauthorised | bot | 3 |
 | 14/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.9 MISS_CHANCE:3 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 10:22 | m4ca53577 | notauthorised | bot | 4 |
+| 28/11/26 | Kill Aura | HUMANIZED:TRUE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 7:12 | m71ac0f6c | notauthorised | bot2 | 4 |
+| 28/11/26 | Kill Aura | HUMANIZED:FALSE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 10:41 | md48e6cee | notauthorised | bot2 | 4 |
 |  |  |  |  |  |  |  |  |
 | 02/11/26 | Auto Mace | HORS_TARGET_DISTANCE:5.0 MIN_FALL_DISTANCE:10 STUNSLAM:FALSE SILENT_AIM:TRUE SWAP_BACK:FALSE | 4:36 | m89ff4396 | notauthorised | afk alt | 3 |
 |  |  |  |  |  |  |  |  |
@@ -172,12 +174,17 @@ This is where i can keep track of the different clients i have run cheats on and
 | Date | Module | Settings | Duration | ID | By | Opponent | Schema Version |
 | -------- | ------- | ------- | ------- | ------- | ------- | ------- | ------- |
 | 21/11/26 | Killaura | ALL:0 | 6:29 | me72e2bd4 | notauthorised | r_uzk | 4 |
+| 28/11/26 | Killaura | ALL:0 | 8:19 | mbde1d9a4 | notauthorised | bot2 | 4 |
+|  |  |  |  |  |  |  |  |
+| 28/11/26 | Triggerbot | RANDOMISATION:NORMAL MOUSE_OVER_DELAY_MIN_MS:0 MOUSE_OVER_DELAY_MAX_MS:100 | 8:36 | m32255cf7 | notauthorised | bot2 | 4 |
+
 
 ## MISC
 | Date | Module | Settings | Duration | ID | By | Opponent | Schema Version |
 | -------- | ------- | ------- | ------- | ------- | ------- | ------- | ------- |
 | 21/11/26 | Triggerbot | Unknwown | 5:02 | m40fa3bb0 | r_uzk | notauthorised | 4 |
 | 21/11/26 | Triggerbot | Unknwown | 6:59 | m29a86dee | r_uzk | notauthorised | 4 |
+
 
 ## Legit
 For this I have also put this on many different servers as to collect legit player data.
