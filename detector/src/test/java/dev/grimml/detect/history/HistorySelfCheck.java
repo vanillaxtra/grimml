@@ -35,6 +35,12 @@ public final class HistorySelfCheck {
         check(h.searchNow("nobody", 30, 10, now).total() == 0, "unknown player");
         check(h.searchNow("Ste", 30, 10, now).total() == 0, "a name must match whole");
 
+        // players from the files (for /grimml web name lists): most recent first, once each, days and max respected
+        var players = h.playersNow(30, 10, now);
+        check(players.keySet().stream().toList().equals(java.util.List.of(steve, alex)) && "Steve".equals(players.get(steve)),
+                "players newest first: " + players);
+        check(h.playersNow(30, 1, now).size() == 1 && h.playersNow(1, 10, now).size() == 2, "players max and days");
+
         Files.writeString(dir.resolve(AlertHistory.fileName(now)), "{\"t\":1,\"uuid\":\"bro", java.nio.file.StandardOpenOption.APPEND);
         check(h.searchNow("Steve", 30, 10, now).total() == 4, "a broken last line is skipped");
 

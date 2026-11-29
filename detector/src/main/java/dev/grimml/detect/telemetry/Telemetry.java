@@ -74,6 +74,9 @@ public final class Telemetry {
     private final String[] featureNames;
     private final String serverId;
     private final byte[] salt;
+    private final byte[] webKey; // signs /grimml web links; the receiver learns it once (registerWeb)
+    private volatile boolean webReady;
+    private volatile String webState = "not registered with the receiver yet";
     private final ArrayDeque<String> buffer = new ArrayDeque<>();
     private long bufferBytes;
     private long dropped;
@@ -99,6 +102,7 @@ public final class Telemetry {
         Files.createDirectories(dir);
         this.serverId = readOrMake(dir.resolve("server-id"), 16);
         this.salt = HexFormat.of().parseHex(readOrMake(dir.resolve("salt"), 32));
+        this.webKey = HexFormat.of().parseHex(readOrMake(dir.resolve("web-key"), 32));
         this.sampler = new FightSampler(settings.sampling().toSampler(), this::addAll, new java.util.Random(),
                 System.currentTimeMillis());
         settings(settings);
@@ -133,6 +137,7 @@ public final class Telemetry {
             }
             return;
         }
+        exec.execute(this::registerWeb);
         long every = Math.max(5, s.everyMinutes());
         task = exec.scheduleWithFixedDelay(this::upload, every, every, TimeUnit.MINUTES);
     }
@@ -145,8 +150,9 @@ public final class Telemetry {
         return serverId;
     }
 
-    // the same player always gets the same id on this server, and a different one on every other server
-    String player(UUID id) {
+    // the same player always gets the same id on this server, and a different one on every other server; it is the
+    // id the receiver's admin panel searches by (names never reach the receiver)
+    public String player(UUID id) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(salt, "HmacSHA256"));
@@ -357,6 +363,7 @@ public final class Telemetry {
         if (System.currentTimeMillis() < pausedUntilMs) {
             return "paused, the receiver asked to wait (full or busy)";
         }
+        registerWeb();
         int sent = 0;
         for (int n = 0; n < MAX_UPLOADS_PER_RUN && buffered() > 0; n++) {
             List<String> lines = take();
@@ -401,6 +408,123 @@ public final class Telemetry {
             return "receiver refused the upload (HTTP " + status + ")";
         }
         return sent == 0 ? "nothing to send" : "sent " + sent + " lines";
+    }
+
+    /** Max age of a /grimml web link, seconds. The receiver refuses older ones. */
+    public static final int WEB_LINK_SECONDS = 600;
+
+    // asks the receiver again soon (after a 409 was sorted out, or the receiver was down)
+    public void retryWeb() {
+        exec.execute(this::registerWeb);
+    }
+
+    public boolean webReady() {
+        return webReady;
+    }
+
+    public String webState() {
+        return webState;
+    }
+
+    // telemetry thread: tells the receiver this server's web key, once. The receiver keeps the first key a server id
+    // sends, so links signed with it are known to come from this server.
+    void registerWeb() {
+        Settings s = settings;
+        if (webReady || !s.enabled()) {
+            return;
+        }
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base(s.url()) + "/web/register"))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Content-Type", "application/json")
+                    .header("X-GrimML-Server", serverId)
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"key\":\"" + HexFormat.of().formatHex(webKey) + "\"}"))
+                    .build();
+            int status = http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
+            if (status == 200 || status == 201) {
+                webReady = true;
+                webState = "ready";
+            } else if (status == 409) {
+                webState = "the receiver has a different web key for this server id (new web-key file?); "
+                        + "ask the receiver owner to reset it";
+            } else {
+                webState = "receiver said HTTP " + status + " when registering, will retry";
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            webState = "receiver not reachable (" + reason(e) + "), will retry";
+        }
+    }
+
+    // https://host/grimml/v1/upload -> https://host/grimml/v1
+    static String base(String uploadUrl) {
+        int cut = uploadUrl.lastIndexOf('/');
+        return cut > "https://".length() ? uploadUrl.substring(0, cut) : uploadUrl;
+    }
+
+    /**
+     * A one-time link to a player's profile page (target not null) or to every player of this server (target null).
+     * Names never reach the receiver: they ride in the URL's #fragment, and the token signs only their hash, which the
+     * page checks. {@code known} (server links) maps players to names for the page's list.
+     */
+    public String webLink(UUID target, String targetName, UUID staff, Map<UUID, String> known, long nowMs) {
+        long iat = nowMs / 1000;
+        byte[] nonce = new byte[18];
+        new SecureRandom().nextBytes(nonce);
+        StringBuilder claims = new StringBuilder(220).append("{\"v\":1,\"s\":\"").append(serverId).append("\",\"r\":\"")
+                .append(target == null ? "server" : "player").append('"');
+        String names = null;
+        if (target != null) {
+            claims.append(",\"p\":\"").append(player(target)).append("\",\"nh\":\"")
+                    .append(sha16(targetName.toLowerCase(java.util.Locale.ROOT))).append('"');
+        } else {
+            StringBuilder m = new StringBuilder();
+            for (Map.Entry<UUID, String> e : known.entrySet()) {
+                if (e.getValue() == null || !e.getValue().matches("[A-Za-z0-9_.]{1,20}")) {
+                    continue;
+                }
+                m.append(m.length() == 0 ? "" : ",").append(player(e.getKey())).append(':').append(e.getValue());
+            }
+            names = m.toString();
+            claims.append(",\"nm\":\"").append(sha16(names)).append('"');
+        }
+        if (staff != null) {
+            claims.append(",\"by\":\"").append(player(staff)).append('"');
+        }
+        claims.append(",\"iat\":").append(iat).append(",\"exp\":").append(iat + WEB_LINK_SECONDS)
+                .append(",\"n\":\"").append(B64.encodeToString(nonce)).append("\"}");
+        String token = sign(claims.toString());
+        String url = base(settings.url()) + "/web/#t=" + token;
+        if (target != null) {
+            url += "&n=" + java.net.URLEncoder.encode(targetName, StandardCharsets.UTF_8);
+        } else if (!names.isEmpty()) {
+            url += "&m=" + names;
+        }
+        return url;
+    }
+
+    private static final java.util.Base64.Encoder B64 = java.util.Base64.getUrlEncoder().withoutPadding();
+
+    // base64url(claims) "." base64url(HMAC-SHA256(web key, base64url(claims)))
+    String sign(String claims) {
+        try {
+            String body = B64.encodeToString(claims.getBytes(StandardCharsets.UTF_8));
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(webKey, "HmacSHA256"));
+            return body + "." + B64.encodeToString(mac.doFinal(body.getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static String sha16(String text) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(d, 0, 8);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     // the exception and its causes, e.g. "ConnectException / ClosedChannelException", so /grimml telemetry shows why

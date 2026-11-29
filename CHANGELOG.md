@@ -7,6 +7,22 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+### Added
+
+- **Player profile pages** (`/grimml web [player]`, `grimml.web` / `grimml.web.server`): a one-time link (10 minutes,
+  single use, 2-hour session) to a player's profile on the receiver, built from telemetry: flagged-window share over
+  30 days weighted by each fight's `keep`, per-check scores against the server's other players, alerts, labels, bans
+  and recent fights. `[Copy]` hands the link to a screensharer. Links are signed with a new per-server
+  `telemetry/web-key`, registered with the receiver once; names stay in the link's `#fragment` and never reach it.
+- **Receiver admin panel: player lookup.** Find a player on any server by id, or open a whole server, in the same
+  profile view (marked "Admin view"). `/grimml web <player>` now also shows the player's id, click to copy.
+
+### Changed
+
+- The telemetry receiver now lives in `receiver/` (was `tools/receiver`, untracked): `receiver.js` and `run-both.js` at
+  the top, modules in `lib/`, the profile page in `public/`, `npm test` for end-to-end checks. Its per-IP upload limit
+  now trusts `CF-Connecting-IP` only from Cloudflare's ranges, like the admin panel already did.
+
 ## [1.2.0] - unreleased
 
 **Update needed for models v11 and later.** The next Silent Aim model uses the new flick features, which 1.1.0 does
@@ -38,7 +54,7 @@ not compute. A 1.1.0 server that downloads it refuses the whole model set and ke
   (`grimml.label`) and `grimml.telemetry.trusted` add labels for training. Each window also carries its attack and
   event counts, and a ban (the server's ban list, or a kick whose message mentions a ban) is sent as a `ban` line with
   the player's waiting fights kept; the kick message itself is never sent.
-  Receiver in `tools/receiver` (Node, no dependencies, stops at 8 GiB). `config-version` is now 4.
+  Receiver in `receiver/` (Node, no dependencies, stops at 8 GiB). `config-version` is now 4.
 - **Flick features** (`flick_one_tick_frac`, `flick_return_frac`, `flick_snap_frac`) for the ML checks: for every hit,
   how the view turned over the 3 client ticks before and after it. Silent aim, snap kill auras and knockback
   displacement turn onto the target on the hit tick and straight back; a real flick builds up over several ticks and

@@ -799,6 +799,96 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 Placeholder.unparsed("fights", Integer.toString(fights)))));
     }
 
+    // /grimml web [player]: a one-time link to a player's profile page (grimml.web) or to every player (grimml.web.server)
+    private void web(CommandSender sender, String label, String[] args) {
+        boolean one = args.length > 1;
+        if (!sender.hasPermission(one ? "grimml.web" : "grimml.web.server")) {
+            sender.sendMessage(prefix().append(mm(!one && sender.hasPermission("grimml.web")
+                    ? "<gray>You can open one player at a time: <white>/<label> web \\<player></white>"
+                    : "<red>You don't have permission to open player profiles.", Placeholder.unparsed("label", label))));
+            return;
+        }
+        if (telemetry == null || !telemetry.enabled()) {
+            sender.sendMessage(prefix().append(mm("<gray>Profiles are built from telemetry, which is <red>off</red>. Turn on "
+                    + "<white>telemetry.enabled</white> in config.yml first.")));
+            return;
+        }
+        if (!telemetry.webReady()) {
+            telemetry.retryWeb();
+            sender.sendMessage(prefix().append(mm("<gray>Profile links aren't ready: <white><why></white>. Trying again now.",
+                    Placeholder.unparsed("why", telemetry.webState()))));
+            return;
+        }
+        UUID target = null;
+        String name = null;
+        if (one) {
+            Player online = Bukkit.getPlayerExact(args[1]);
+            org.bukkit.OfflinePlayer off = online != null ? online : Bukkit.getOfflinePlayerIfCached(args[1]);
+            if (off == null) {
+                sender.sendMessage(prefix().append(mm("<white><player></white> <gray>has never joined this server.",
+                        Placeholder.unparsed("player", args[1]))));
+                return;
+            }
+            target = off.getUniqueId();
+            name = off.getName() == null ? args[1] : off.getName();
+            if (bypasses(target, "telemetry")) {
+                sender.sendMessage(prefix().append(mm("<white><player></white> <gray>has <white>grimml.bypass.telemetry</white>, "
+                        + "so there is no profile for them.", Placeholder.unparsed("player", name))));
+                return;
+            }
+        }
+        if (one) {
+            sendWebLink(sender, target, name, Map.of());
+            return;
+        }
+        // server links: names for the page's list (players in the last 14 days of alert history, read from its files
+        // off the main thread, then who is online); they stay in the link's #fragment and never reach the receiver
+        history.players(14, 60, System.currentTimeMillis(), recent -> Bukkit.getScheduler().runTask(this, () -> {
+            Map<UUID, String> known = new java.util.LinkedHashMap<>(recent);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (known.size() < 80) {
+                    known.putIfAbsent(p.getUniqueId(), p.getName());
+                }
+            }
+            sendWebLink(sender, null, null, known);
+        }));
+    }
+
+    // main thread: makes the link and sends it (clickable for players, plain text for the console)
+    private void sendWebLink(CommandSender sender, UUID target, String name, Map<UUID, String> known) {
+        boolean one = target != null;
+        UUID staff = sender instanceof Player p ? p.getUniqueId() : null;
+        String url = telemetry.webLink(target, name, staff, known, System.currentTimeMillis());
+        getLogger().info(sender.getName() + " made a profile link for " + (one ? name : "all players"));
+        String id = one ? telemetry.player(target) : "";
+        TagResolver r = TagResolver.resolver(Placeholder.unparsed("player", one ? name : "every player"),
+                Placeholder.unparsed("minutes", Integer.toString(Telemetry.WEB_LINK_SECONDS / 60)),
+                Placeholder.unparsed("id", id));
+        if (!(sender instanceof Player)) {
+            sender.sendMessage(prefix().append(mm("<gray>One-time link to <white><player></white>'s profile "
+                    + "(works once, for <minutes> minutes):", r)));
+            sender.sendMessage(Component.text(url));
+            if (one) {
+                sender.sendMessage(mm("<gray>Player id on the receiver: <white><id></white>", r));
+            }
+            return;
+        }
+        Component open = mm("<aqua><bold>[Open]</bold></aqua>").clickEvent(ClickEvent.openUrl(url))
+                .hoverEvent(HoverEvent.showText(mm("<gray>Open the profile in your browser")));
+        Component copy = mm("<white><bold>[Copy]</bold></white>").clickEvent(ClickEvent.copyToClipboard(url))
+                .hoverEvent(HoverEvent.showText(mm("<gray>Copy the link, e.g. to send to a screensharer")));
+        sender.sendMessage(prefix().append(mm(one ? "<gray>Profile of <white><player></white>: " : "<gray>All players: ", r))
+                .append(open).append(Component.text(" ")).append(copy));
+        sender.sendMessage(mm("<dark_gray> - </dark_gray><gray>Works <white>once</white>, within <white><minutes> minutes</white>. "
+                + "Whoever opens it first is signed in for 2 hours, so only give it to the person who should see it.", r));
+        if (one) {
+            // the id the receiver's admin panel searches by: clicking copies it
+            sender.sendMessage(mm("<dark_gray> - </dark_gray><gray>Player id: </gray>", r).append(mm("<white><id></white>", r)
+                    .clickEvent(ClickEvent.copyToClipboard(id))
+                    .hoverEvent(HoverEvent.showText(mm("<gray>Copy the id, to look this player up on the receiver's admin panel")))));
+        }
+    }
+
     private void showHistory(CommandSender sender, String label, String[] args) {
         if (!history.enabled()) {
             say(sender, "&7Alert history is off in config.yml &8(history.enabled)&7.");
@@ -903,6 +993,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                     label(sender, label, args);
                 }
             }
+            case "web" -> web(sender, label, args);
             case "telemetry" -> {
                 if (!admin(sender)) {
                     return true;
@@ -1025,6 +1116,11 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 if (sender.hasPermission("grimml.label")) {
                     line(sender, "&8 - &f/" + label + " label <player> cheat|legit [kind] &7tell telemetry what a player is");
                 }
+                if (sender.hasPermission("grimml.web.server")) {
+                    line(sender, "&8 - &f/" + label + " web [player] &7a one-time link to the profile page (all players, or one)");
+                } else if (sender.hasPermission("grimml.web")) {
+                    line(sender, "&8 - &f/" + label + " web <player> &7a one-time link to a player's profile page");
+                }
             }
         }
         return true;
@@ -1055,12 +1151,16 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
             if (sender.hasPermission("grimml.label")) {
                 options.add("label");
             }
+            if (sender.hasPermission("grimml.web") || sender.hasPermission("grimml.web.server")) {
+                options.add("web");
+            }
             if (sender.hasPermission("grimml.admin")) {
                 options.addAll(List.of("status", "reload", "update", "telemetry"));
             }
         } else if (args.length == 2 && ((args[0].equalsIgnoreCase("status") && sender.hasPermission("grimml.admin"))
                 || (args[0].equalsIgnoreCase("label") && sender.hasPermission("grimml.label"))
-                || (args[0].equalsIgnoreCase("history") && sender.hasPermission("grimml.history")))) {
+                || (args[0].equalsIgnoreCase("history") && sender.hasPermission("grimml.history"))
+                || (args[0].equalsIgnoreCase("web") && sender.hasPermission("grimml.web")))) {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 options.add(p.getName());
             }

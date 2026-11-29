@@ -1,0 +1,13 @@
+{
+  "name": "grimml-receiver",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Receives opt-in GrimML telemetry uploads and serves staff player profiles. Zero dependencies.",
+  "main": "receiver.js",
+  "engines": { "node": ">=18.15" },
+  "scripts": {
+    "start": "node receiver.js",
+    "both": "node run-both.js",
+    "test": "node --test"
+  }
+}
