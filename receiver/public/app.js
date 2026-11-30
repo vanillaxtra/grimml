@@ -178,27 +178,59 @@ async function openPlayer(p) {
 
 // ---------------------------------------------------------------- play-style numbers
 
-// how each number reads: label, unit, decimals, scale for display, what it means, and which way is "sharper"
+// how each number reads: group, label, unit, decimals, pct (stored as 0..1), what it means
+const GROUPS = ['Aim', 'Movement', 'Clicking and hotbar', 'Fights', 'Items'];
 const STATS = {
-  reactMs: { label: 'Crosshair → hit', unit: 'ms', d: 0, help: 'Time from the crosshair landing on the opponent to the hit, per 10 s window. Very low and very steady is what a triggerbot looks like.' },
-  reactSdMs: { label: 'Hit timing spread', unit: 'ms', d: 0, help: 'How much that time varies inside a window. Humans wobble; a macro or triggerbot is near 0.' },
-  onTarget: { label: 'Hits on target', unit: '%', d: 0, pct: true, help: 'Hits where the crosshair was actually on the opponent’s hitbox.' },
-  aimErr: { label: 'Aim error', unit: '°', d: 1, help: 'Median angle between the crosshair and the opponent’s centre, sideways, while fighting.' },
-  aimErrPitch: { label: 'Vertical aim error', unit: '°', d: 1, help: 'Average angle off the opponent’s centre, up or down.' },
-  trackLagMs: { label: 'Tracking lag', unit: 'ms', d: 0, help: 'How far the aim trails a moving opponent. Aim assist trails less.' },
-  pull: { label: 'Turns toward target', unit: '%', d: 0, pct: true, help: 'Share of mouse movements that move the crosshair toward the opponent.' },
-  cps: { label: 'CPS', unit: '', d: 1, help: 'Clicks per second while fighting.' },
-  clickCv: { label: 'Click rhythm', unit: 'CV', d: 2, help: 'Spread of the gaps between clicks divided by their average. Lower is more even; autoclickers are very low.' },
-  doubleClick: { label: 'Double clicks', unit: '%', d: 1, pct: true, help: 'Click gaps short enough to be a double click.' },
-  inHurt: { label: 'Clicks in hurt time', unit: '%', d: 0, pct: true, help: 'Hits sent while the opponent could not take damage yet (wasted hits).' },
-  wtap: { label: 'W-tap rate', unit: '%', d: 0, pct: true, help: 'Hits followed by a sprint reset.' },
-  wtapMs: { label: 'W-tap speed', unit: 'ms', d: 0, help: 'Time from the hit to the sprint reset.' },
-  jumpReset: { label: 'Jump resets', unit: '%', d: 0, pct: true, help: 'Knockbacks answered with a well-timed jump.' },
-  snap: { label: 'Snap turns', unit: '%', d: 1, pct: true, help: 'Ticks with a very fast turn (over 15° in one tick).' },
-  flick: { label: 'Flick snaps', unit: '%', d: 1, pct: true, help: 'Fast flicks that land straight on the target.' },
-  pingMs: { label: 'Ping', unit: 'ms', d: 0, help: 'Round-trip time to the server while fighting.' },
-  crystalMs: { label: 'Crystal break', unit: 'ms', d: 0, help: 'Time from an end crystal spawning to breaking it.' },
-  shieldMs: { label: 'Shield → axe', unit: 'ms', d: 0, help: 'Time from the opponent raising a shield to swapping to an axe.' },
+  reactMs: { g: 'Aim', label: 'Crosshair → hit', unit: 'ms', d: 0, help: 'Time from the crosshair landing on the opponent to the hit, per 10 s window. Very low and very steady is what a triggerbot looks like.' },
+  reactSdMs: { g: 'Aim', label: 'Hit timing spread', unit: 'ms', d: 0, help: 'How much that time varies inside a window. Humans wobble; a macro or triggerbot is near 0.' },
+  onTarget: { g: 'Aim', label: 'Hits on target', unit: '%', d: 0, pct: true, help: 'Hits where the crosshair was actually on the opponent’s hitbox.' },
+  aimErr: { g: 'Aim', label: 'Aim error', unit: '°', d: 1, help: 'Median angle between the crosshair and the opponent’s centre, sideways, while fighting.' },
+  aimErrPitch: { g: 'Aim', label: 'Vertical aim error', unit: '°', d: 1, help: 'Average angle off the opponent’s centre, up or down.' },
+  trackLagMs: { g: 'Aim', label: 'Tracking lag', unit: 'ms', d: 0, help: 'How far the aim trails a moving opponent. Aim assist trails less.' },
+  pull: { g: 'Aim', label: 'Turns toward target', unit: '%', d: 0, pct: true, help: 'Share of mouse movements that move the crosshair toward the opponent.' },
+  snap: { g: 'Aim', label: 'Yaw snap rate', unit: '%', d: 1, pct: true, help: 'Ticks with a very fast sideways turn (over 15° in one tick).' },
+  flick: { g: 'Aim', label: 'Flick snaps', unit: '%', d: 1, pct: true, help: 'Fast flicks that land straight on the target.' },
+  flickOver: { g: 'Aim', label: 'Flicks past target', unit: '%', d: 0, pct: true, help: 'Fast turns toward an opponent (from 12°+ away) that went past them and had to come back. People overshoot a lot; aim assist rarely does.' },
+  flickUnder: { g: 'Aim', label: 'Flicks short', unit: '%', d: 0, pct: true, help: 'Fast turns that stopped before reaching the opponent.' },
+  flickEnd: { g: 'Aim', label: 'Flick landing', unit: '°', d: 1, help: 'Where flicks stop on average: + past the opponent, − short of them.' },
+  jitter: { g: 'Aim', label: 'Aim jitter', unit: '°/t²', d: 2, help: 'How much the turn speed changes from tick to tick while on or near the opponent. Smooth aim is low; shaky hands are high; some aim assists are oddly smooth.' },
+  microCorr: { g: 'Aim', label: 'Micro-corrections', unit: '', d: 2, help: 'Direction changes in the half second after the crosshair lands on the opponent. People make small corrections; locked-on aim makes none.' },
+  switchMs: { g: 'Aim', label: 'Target switch', unit: 'ms', d: 0, help: 'Time from the last hit on one opponent to the first hit on the next.' },
+  preAim: { g: 'Aim', label: 'Pre-aim', unit: '%', d: 0, pct: true, help: 'How often the crosshair was already within 10° of an opponent at the moment they came within 6 blocks.' },
+  preErr: { g: 'Aim', label: 'Pre-aim error', unit: '°', d: 1, help: 'How far off the crosshair was when an opponent came within 6 blocks.' },
+  strafeHz: { g: 'Movement', label: 'Strafe switches', unit: '/s', d: 2, help: 'Left ↔ right strafe changes a second while fighting.' },
+  strafeHoldMs: { g: 'Movement', label: 'Strafe hold', unit: 'ms', d: 0, help: 'How long a left or right strafe key is held.' },
+  clockwise: { g: 'Movement', label: 'Circles clockwise', unit: '%', d: 0, pct: true, help: 'Share of circling around the opponent that goes clockwise, seen from above. Most players have a strong side.' },
+  fightDist: { g: 'Movement', label: 'Fighting distance', unit: 'blocks', d: 2, help: 'Average distance to the opponent while fighting (within 6 blocks).' },
+  hitDist: { g: 'Movement', label: 'Hit distance', unit: 'blocks', d: 2, help: 'Distance to the opponent at the moment of each hit (horizontal, feet to feet).' },
+  wtap: { g: 'Movement', label: 'W-tap rate', unit: '%', d: 0, pct: true, help: 'Hits followed by a sprint reset.' },
+  wtapMs: { g: 'Movement', label: 'W-tap speed', unit: 'ms', d: 0, help: 'Time from the hit to the sprint reset.' },
+  wtapLenMs: { g: 'Movement', label: 'W-tap length', unit: 'ms', d: 0, help: 'How long forward is let go during a w-tap.' },
+  jumpReset: { g: 'Movement', label: 'Jump resets', unit: '%', d: 0, pct: true, help: 'Knockbacks answered with a well-timed jump.' },
+  jumpResetShare: { g: 'Movement', label: 'Jumps after knockback', unit: '%', d: 0, pct: true, help: 'Knockbacks followed by a jump within 600 ms.' },
+  jumpResetMs: { g: 'Movement', label: 'Jump timing', unit: 'ms', d: 0, help: 'Knockback to the jump key, when they jump.' },
+  cps: { g: 'Clicking and hotbar', label: 'CPS', unit: '', d: 1, help: 'Attack clicks a second while fighting.' },
+  clickCv: { g: 'Clicking and hotbar', label: 'Click rhythm', unit: 'CV', d: 2, help: 'Spread of the gaps between clicks divided by their average. Lower is more even; autoclickers are very low.' },
+  doubleClick: { g: 'Clicking and hotbar', label: 'Double clicks', unit: '%', d: 1, pct: true, help: 'Click gaps short enough to be a double click.' },
+  inHurt: { g: 'Clicking and hotbar', label: 'Clicks in hurt time', unit: '%', d: 0, pct: true, help: 'Hits sent while the opponent could not take damage yet (wasted hits).' },
+  rightCps: { g: 'Clicking and hotbar', label: 'Right clicks', unit: '/s', d: 1, help: 'Right clicks a second while fighting: blocks, cobwebs, crystals, items.' },
+  keyShare: { g: 'Clicking and hotbar', label: 'Number keys', unit: '%', d: 0, pct: true, help: 'Hotbar changes that jump 2+ slots at once: a number key. One-slot changes could be either.' },
+  scrollShare: { g: 'Clicking and hotbar', label: 'Scrolling', unit: '%', d: 0, pct: true, help: 'Hotbar changes that step one slot at a time in quick succession: the scroll wheel.' },
+  offhandPerMin: { g: 'Clicking and hotbar', label: 'Off-hand swaps', unit: '/min', d: 1, help: 'Swap-hands key (F) presses a minute while fighting.' },
+  combo: { g: 'Fights', label: 'Combo length', unit: 'hits', d: 1, help: 'Hits in a row before the opponent hits back.' },
+  comboMax: { g: 'Fights', label: 'Longest combo', unit: 'hits', d: 0, help: 'The longest run of hits without being hit back.' },
+  hitsPerKill: { g: 'Fights', label: 'Hits per kill', unit: '', d: 1, help: 'Their hits on someone in a fight that ended with that player dying.' },
+  firstHitWin: { g: 'Fights', label: 'Wins after first hit', unit: '%', d: 0, pct: true, help: 'Of the fights they opened with the first hit and that ended in a death, how many they won.' },
+  dmgRatio: { g: 'Fights', label: 'Damage dealt ÷ taken', unit: '×', d: 2, help: 'Damage they did to players (after armour) divided by damage players did to them.' },
+  kd: { g: 'Fights', label: 'Kills ÷ deaths', unit: '', d: 2, help: 'Kills and deaths in fights between players.' },
+  pingMs: { g: 'Fights', label: 'Ping', unit: 'ms', d: 0, help: 'Round-trip time to the server while fighting.' },
+  retotemMs: { g: 'Items', label: 'Re-totem', unit: 'ms', d: 0, help: 'Off-hand totem popped → a new one in the off hand. Under about 150 ms again and again is hard by hand (auto-totem).' },
+  retotemMiss: { g: 'Items', label: 'No re-totem', unit: '%', d: 0, pct: true, help: 'Pops with no new off-hand totem within 10 s.' },
+  pearlHurtMs: { g: 'Items', label: 'Pearl after hit', unit: 'ms', d: 0, help: 'Time from taking a hit to throwing a pearl, when it was within 10 s.' },
+  gappleHp: { g: 'Items', label: 'Gapple at', unit: '♥', d: 1, help: 'Hearts when they eat a golden apple.' },
+  gappleHurtMs: { g: 'Items', label: 'Gapple after hit', unit: 'ms', d: 0, help: 'Time from taking a hit to finishing a golden apple.' },
+  crystalMs: { g: 'Items', label: 'Crystal break', unit: 'ms', d: 0, help: 'Time from an end crystal spawning to breaking it.' },
+  shieldMs: { g: 'Items', label: 'Shield → axe', unit: 'ms', d: 0, help: 'Time from the opponent raising a shield to swapping to an axe.' },
 };
 const fmtStat = (k, v) => {
   const s = STATS[k];
@@ -206,6 +238,10 @@ const fmtStat = (k, v) => {
   return (s.pct ? (v * 100).toFixed(s.d) : Number(v).toFixed(s.d));
 };
 const unitOf = (k) => STATS[k].unit;
+// item kinds in the hotbar layout (PlayStyle.KINDS in the plugin)
+const KINDS = ['', 'sword', 'axe', 'mace', 'spear', 'bow', 'crossbow', 'trident', 'pearl', 'gapple', 'god apple', 'totem',
+  'potion', 'cobweb', 'blocks', 'food', 'shield', 'water', 'lava', 'crystal', 'obsidian', 'anchor', 'glowstone',
+  'wind charge', 'rod', 'tnt', 'pickaxe', 'other'];
 
 // ---------------------------------------------------------------- tooltip
 
@@ -229,13 +265,22 @@ function hoverTip(node, rows) {
 
 // ---------------------------------------------------------------- the player page
 
-function renderPlayer(d) {
+let range = '30'; // '30' = last 30 days, 'all' = everything kept for the player
+function renderPlayer(d, keepScroll) {
   const s = d.summary;
-  const play = d.play || { stats: {} };
+  const all = range === 'all' && d.playAll;
+  const play = (all ? d.playAll : d.play) || { stats: {} };
   const name = displayName(d.p);
   const main = $('main');
+  const y = window.scrollY;
   main.replaceChildren();
-  window.scrollTo({ top: 0 });
+  window.scrollTo({ top: keepScroll ? y : 0 });
+  const span = all ? 'all time' : 'last 30 days';
+  const rangeSeg = el('div', { class: 'seg' }, ...[['30', 'Last 30 days'], ['all', 'All time']].map(([m, t]) => {
+    const b = el('button', { type: 'button', class: m === range ? 'on' : null, text: t });
+    b.onclick = () => { if (range !== m) { range = m; renderPlayer(d, true); } };
+    return b;
+  }));
 
   const verify = me.scope === 'player'
     ? el('span', { class: 'verify ' + (nameOk ? 'ok' : 'no'), text: nameOk ? 'name signed by the server' : 'name not verified' })
@@ -244,7 +289,7 @@ function renderPlayer(d) {
     el('span', { class: 'mono', text: d.p }),
     el('span', { text: 'first seen ' + date(d.first) }),
     el('span', { text: 'last fight ' + ago(d.last) }),
-    el('span', { text: d.fights + ' fights sampled' }),
+    el('span', { text: d.fights + ' fights recorded' }),
     s.label ? el('span', { text: 'staff label: ' + s.label.label + (s.label.kind ? ' (' + s.label.kind + ')' : '') + ', ' + date(s.label.t) }) : null);
   const react = play.stats.reactMs;
   const big = (v, k, c, hot) => el('div', null, el('div', { class: 'v' + (hot ? ' hot' : ''), text: v }), el('div', { class: 'k', text: k }), c ? el('div', { class: 'c', text: c }) : null);
@@ -254,22 +299,29 @@ function renderPlayer(d) {
       big(pct(s.share30, 1), 'flagged windows · 30 d', rankText(d.cohort.share.below, d.cohort.players), s.status === 'flagged' || s.status === 'cheat'),
       big(String(s.alerts30), 'alerts · 30 d', s.top ? 'top: ' + friendly(s.top.check) : null),
       big(react ? Math.round(react.mean) + ' ms' : '–', 'crosshair → hit', react && react.p50 != null ? 'server p50 ' + Math.round(react.p50) + ' ms' : null))));
-  main.append(el('p', { class: 'note', text: 'Built from the fights this server sent with telemetry, weighted back to all fights. A score is a model’s output, not proof: use it to decide where to look.' }));
+  main.append(el('p', { class: 'note', text: 'Built from every fight this server recorded with telemetry (before this update only a sample was sent, weighted back to all fights). A score is a model’s output, not proof: use it to decide where to look.' }));
 
   // aim: where on the body, and how fast the hit follows the crosshair
-  main.append(el('h2', null, el('span', { text: 'Aim' }), el('span', { class: 'dim', text: 'last 30 days' })));
+  main.append(el('h2', null, el('span', { text: 'Aim' }), el('span', { class: 'dim', text: span }), rangeSeg));
   main.append(el('div', { class: 'row aim' }, bodyCard(play), reactCard(play)));
 
   // play-style cards
+  main.append(el('div', { class: 'row two' }, sensCard(play), turnCard(play)));
   const keys = Object.keys(STATS).filter((k) => play.stats[k]);
   if (keys.length) {
-    main.append(el('h2', null, el('span', { text: 'Play style' }), el('span', { class: 'dim', text: 'average over 30 days · ± spread between windows · marker = where they sit among this server’s players' })));
-    main.append(el('div', { class: 'stats' }, ...keys.map((k) => statCard(k, play.stats[k]))));
+    main.append(el('h2', null, el('span', { text: 'Play style' }), el('span', { class: 'dim', text: all ? 'average over all time · ± spread between windows · server comparison is for the last 30 days' : 'average over 30 days · ± spread between windows · marker = where they sit among this server’s players' })));
+    for (const g of GROUPS) {
+      const inG = keys.filter((k) => STATS[k].g === g);
+      if (!inG.length) continue;
+      main.append(el('h4', { class: 'grp', text: g }), el('div', { class: 'stats' }, ...inG.map((k) => statCard(k, play.stats[k]))));
+    }
   }
+  main.append(el('h2', null, el('span', { text: 'Clicks and hotbar' }), el('span', { class: 'dim', text: span })));
+  main.append(el('div', { class: 'row two' }, clicksCard(play), hotbarCard(play)));
 
   // trends
-  main.append(el('h2', null, el('span', { text: 'Over time' }), el('span', { class: 'dim', text: 'per day, last 60 days · dashed = server p50' })));
-  main.append(trendCard(d));
+  main.append(el('h2', null, el('span', { text: 'Over time' }), el('span', { class: 'dim', text: (all ? 'per day, every day kept' : 'per day, last 60 days') + ' · dashed = server p50' })));
+  main.append(trendCard(d, all));
 
   main.append(el('div', { class: 'row two' }, cpsCard(play), checksCard(d)));
 
@@ -285,7 +337,7 @@ function renderPlayer(d) {
     section('Labels and bans', null, marks.length ? table(['When', 'What', 'Detail'], marks) : el('div', { class: 'empty dim', text: 'None.' }))));
 
   const fights = d.fightsRecent.slice().reverse();
-  main.append(section('Recent sampled fights', fights.length ? 'newest ' + fights.length + ' · hover a row for every check' : null, fights.length
+  main.append(section('Recent fights', fights.length ? 'newest ' + fights.length + ' · hover a row for every check' : null, fights.length
     ? fightTable(fights)
     : el('div', { class: 'empty dim', text: 'No fights.' })));
 
@@ -319,16 +371,20 @@ function meter(v) {
 }
 
 function fightTable(fights) {
-  const t = table(['Started', 'Length', 'Flagged', 'Band', 'Top check'], fights.map((f) => {
+  const one = (f, k) => (f.st && f.st[k] != null ? fmtStat(k, f.st[k]) + (STATS[k].unit === '%' ? '%' : STATS[k].unit ? ' ' + STATS[k].unit : '') : '–');
+  const t = table(['Started', 'Length', 'Flagged', 'Band', 'Top check', 'Snap turns', 'Flick snaps', 'Shield → axe', 'Combo'], fights.map((f) => {
     const top = Object.entries(f.max || {}).sort(([, a], [, b]) => b - a)[0];
     return [when(f.t), Math.max(1, Math.round(f.end - f.t)) + ' s', f.flagged + ' / ' + f.windows, f.band + (f.banned ? ' · banned' : ''),
-      top ? friendly(top[0]) + ' ' + fix(top[1]) : '–'];
-  }), [1, 2]);
+      top ? friendly(top[0]) + ' ' + fix(top[1]) : '–', one(f, 'snap'), one(f, 'flick'), one(f, 'shieldMs'), one(f, 'combo')];
+  }), [1, 2, 5, 6, 7, 8]);
   [...t.tBodies[0].rows].forEach((tr, i) => {
     const f = fights[i];
+    const st = Object.entries(f.st || {}).filter(([k]) => STATS[k]);
     hoverTip(tr, () => [tipTitle('Fight ' + when(f.t)),
       ...Object.entries(f.max || {}).sort(([, a], [, b]) => b - a).map(([c, v]) => tipRow(friendly(c), fix(v))),
-      tipNote('Highest window score per check in this fight.')]);
+      tipNote('Highest window score per check in this fight.'),
+      ...st.map(([k, v]) => tipRow(STATS[k].label, fmtStat(k, v) + (STATS[k].unit ? ' ' + STATS[k].unit : ''))),
+      f.st && f.st.kills != null ? tipRow('kills / deaths', f.st.kills + ' / ' + (f.st.deaths || 0)) : null]);
   });
   return t;
 }
@@ -595,6 +651,133 @@ function bars(values, labels, unit, tipFor, ref) {
   return s;
 }
 
+// ---------------------------------------------------------------- mouse: sensitivity and turn speed
+
+function sensCard(play) {
+  const card = el('div', { class: 'card' });
+  const s = play.sens;
+  card.append(el('h3', null, el('span', { text: 'Mouse sensitivity' }), el('span', { class: 'dim', text: 'estimate' })),
+    el('div', { class: 'sub', text: 'Every turn is a whole number of mouse counts times one step, and the step gives the in-game slider' }));
+  if (!s) {
+    card.append(el('div', { class: 'empty dim', text: 'No clean estimate yet. It needs fights from the newest GrimML, and up/down mouse movement.' }));
+    return card;
+  }
+  const changes = [];
+  let prev = null;
+  for (const [d, v] of Object.entries(s.days).sort(([a], [b]) => a.localeCompare(b))) {
+    if (prev != null && Math.abs(v - prev) >= 1) changes.push([d, prev, v]);
+    prev = v;
+  }
+  card.append(el('div', { class: 'sens' },
+    el('div', { class: 'big' }, el('b', { class: 'num', text: s.pct.toFixed(1) }), el('small', { text: '%' })),
+    el('div', { class: 'dim', text: Math.round(s.share * 100) + '% of ' + Math.round(s.windows) + ' window estimates within ±1%'
+      + (changes.length ? ' · changed ' + changes.length + '×' : ' · steady') })));
+  const c = s.bins;
+  if (c.counts.length > 1) {
+    const labels = c.counts.map((_, i) => (c.from + i * 0.5).toFixed(1));
+    card.append(bars(c.counts, labels, '%', (i, v, tot) => [tipTitle(labels[i] + '%'), tipRow('windows', (100 * v / tot).toFixed(1) + '%')]));
+  }
+  if (changes.length) {
+    card.append(el('div', { class: 'changes' }, ...changes.slice(-4).map(([d, a, b]) =>
+      el('div', null, el('span', { class: 'dim', text: d + ' ' }), el('b', { class: 'num', text: a.toFixed(1) + '% → ' + b.toFixed(1) + '%' })))));
+  }
+  card.append(el('p', { class: 'note', text: 'No clean step at all (a low share) fits smoothing: cinematic camera, some mods, or aim assist moving the view. '
+    + 'Mouse acceleration is not visible here: the server sees how far the view turned, not how fast the hand moved, so an acceleration curve can’t be drawn. The turn-speed chart is the closest view.' }));
+  return card;
+}
+
+function turnCard(play) {
+  const card = el('div', { class: 'card' });
+  card.append(el('h3', null, el('span', { text: 'Turn speed' }), el('span', { class: 'dim', text: 'degrees a tick, near an opponent' })),
+    el('div', { class: 'sub', text: 'How fast the view moves each tick. Each bar is double the one before, so slow tracking sits left and flicks sit right' }));
+  if (!play.turn || !sum(play.turn)) {
+    card.append(el('div', { class: 'empty dim', text: 'No turn data yet.' }));
+    return card;
+  }
+  const edges = [0, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6];
+  const labels = edges.map((e, i) => (i === 0 ? '<0.1' : i === edges.length - 1 ? '25.6+' : String(e)));
+  card.append(bars(play.turn, labels, '°', (i, v, tot) => [
+    tipTitle(i === 0 ? 'under 0.1° a tick' : i === edges.length - 1 ? '25.6°+ a tick' : edges[i] + '–' + edges[i + 1] + '° a tick'),
+    tipRow('ticks', (100 * v / tot).toFixed(1) + '%'),
+    tipNote(i <= 1 ? 'Holding still or tiny corrections.' : i <= 5 ? 'Tracking a moving opponent.' : 'Flicks and fast turns.')]));
+  return card;
+}
+
+// ---------------------------------------------------------------- click gaps
+
+// what the gap shape looks like; a hint, not a verdict
+function clickShape(h) {
+  const tot = sum(h);
+  if (!tot) return null;
+  const part = (a, b) => h.slice(a, b + 1).reduce((x, y) => x + y, 0) / tot;
+  const fast = part(0, 1); const held = part(7, 8);
+  const top = Math.max(...h) / tot;
+  if (held >= 0.5) return 'Mostly a held button: Minecraft repeats a held right click every 200 ms.';
+  if (fast >= 0.2) return 'Many gaps under 50 ms: butterfly or double-clicking.';
+  if (top >= 0.6) return 'One gap length dominates: a very even rhythm. Worth a look if it is not a held button.';
+  return 'Spread-out gaps: ordinary clicking by hand.';
+}
+
+function clicksCard(play) {
+  const card = el('div', { class: 'card' });
+  let side = play.gapR && sum(play.gapR) > (play.gapL ? sum(play.gapL) : 0) ? 'r' : 'l';
+  const seg = el('div', { class: 'seg' });
+  const holder = el('div');
+  const draw = () => {
+    seg.replaceChildren(...[['l', 'Left'], ['r', 'Right']].map(([m, t]) => {
+      const b = el('button', { type: 'button', class: m === side ? 'on' : null, text: t });
+      b.onclick = () => { side = m; draw(); };
+      return b;
+    }));
+    const h = side === 'l' ? play.gapL : play.gapR;
+    if (!h || !sum(h)) {
+      holder.replaceChildren(el('div', { class: 'empty dim', text: 'No ' + (side === 'l' ? 'left' : 'right') + ' clicks yet.' }));
+      return;
+    }
+    const labels = h.map((_, i) => String(i * 25));
+    holder.replaceChildren(
+      bars(h, labels, 'ms', (i, v, tot) => [tipTitle(i * 25 + '–' + (i * 25 + 24) + ' ms between clicks'), tipRow('gaps', (100 * v / tot).toFixed(1) + '%'),
+        i <= 1 ? tipNote('Shorter than a normal click: butterfly or double-click.') : (i === 7 || i === 8) && side === 'r' ? tipNote('The 200 ms repeat of a held right click.') : null]),
+      el('p', { class: 'note', text: clickShape(h) }));
+  };
+  card.append(el('h3', null, el('span', { text: 'Click gaps' }), seg),
+    el('div', { class: 'sub', text: 'Time between one click and the next. The shape tells held buttons, butterfly, jitter and very even (macro-like) clicking apart' }), holder);
+  draw();
+  return card;
+}
+
+// ---------------------------------------------------------------- hotbar
+
+function hotbarCard(play) {
+  const card = el('div', { class: 'card' });
+  const st = play.stats;
+  card.append(el('h3', null, el('span', { text: 'Hotbar' }),
+    el('span', { class: 'dim num', text: [st.keyShare ? Math.round(st.keyShare.mean * 100) + '% number keys' : null,
+      st.scrollShare ? Math.round(st.scrollShare.mean * 100) + '% scroll' : null].filter(Boolean).join(' · ') })),
+  el('div', { class: 'sub', text: 'Which slots they pick, and what usually sits in each one' }));
+  const picks = play.slots;
+  const layout = play.layout && play.layout[0] ? play.layout[0].slots : null;
+  if ((!picks || !sum(picks)) && !layout) {
+    card.append(el('div', { class: 'empty dim', text: 'No hotbar data yet.' }));
+    return card;
+  }
+  const tot = picks ? sum(picks) || 1 : 1;
+  const max = picks ? Math.max(...picks) / tot || 1 : 1;
+  const row = el('div', { class: 'hotbar' });
+  for (let i = 0; i < 9; i++) {
+    const f = picks ? picks[i] / tot : 0;
+    const bar = el('span', { class: 'b' }, el('i'));
+    bar.firstChild.style.height = (f / max * 100).toFixed(1) + '%';
+    const item = layout ? KINDS[layout[i]] || '' : '';
+    const slot = el('div', { class: 'slot' }, bar, el('span', { class: 'n num', text: String(i + 1) }), el('span', { class: 'it', text: item || '·' }));
+    hoverTip(slot, () => [tipTitle('Slot ' + (i + 1) + (item ? ' · ' + item : '')), tipRow('picked', (f * 100).toFixed(1) + '% of changes'),
+      play.layout && play.layout.length > 1 ? tipNote('Other common layouts: ' + play.layout.slice(1).map((l) => KINDS[l.slots[i]] || 'empty').join(', ')) : null]);
+    row.append(slot);
+  }
+  card.append(row);
+  return card;
+}
+
 // ---------------------------------------------------------------- stat cards
 
 function statCard(k, v) {
@@ -602,7 +785,8 @@ function statCard(k, v) {
   const card = el('div', { class: 'card stat' },
     el('div', { class: 'k', text: def.label }),
     el('div', { class: 'v' }, el('span', { text: fmtStat(k, v.mean) }), def.unit ? el('small', { text: def.unit }) : null),
-    el('div', { class: 'c', text: '± ' + fmtStat(k, v.sd) + ' ' + def.unit + (v.p50 != null ? ' · p50 ' + fmtStat(k, v.p50) : '') }));
+    el('div', { class: 'c', text: (v.sd != null ? '± ' + fmtStat(k, v.sd) + ' ' + def.unit : 'from ' + Math.round(v.w || 0) + ' samples')
+      + (v.p50 != null ? ' · p50 ' + fmtStat(k, v.p50) : '') }));
   const pos = el('div', { class: 'pos' }, el('span', { class: 'h' }));
   if (v.below != null && v.n >= 3) {
     const m = el('span', { class: 'm' });
@@ -612,7 +796,7 @@ function statCard(k, v) {
   card.append(pos);
   hoverTip(card, () => [tipTitle(def.label),
     tipRow('this player', fmtStat(k, v.mean) + ' ' + def.unit),
-    tipRow('spread (±)', fmtStat(k, v.sd) + ' ' + def.unit),
+    v.sd != null ? tipRow('spread (±)', fmtStat(k, v.sd) + ' ' + def.unit) : tipRow('samples', String(Math.round(v.w || 0))),
     v.p50 != null ? tipRow('server p50', fmtStat(k, v.p50) + ' ' + def.unit) : null,
     v.below != null && v.n >= 3 ? tipRow('higher than', Math.round(v.below * 100) + '% of ' + v.n + ' players') : null,
     tipNote(def.help)]);
@@ -621,14 +805,14 @@ function statCard(k, v) {
 
 // ---------------------------------------------------------------- trend chart with metric tabs
 
-function trendCard(d) {
+function trendCard(d, all) {
   const card = el('div', { class: 'card' });
-  const days = d.days.slice(-60);
+  const days = all ? d.days : d.days.slice(-60);
   const metrics = [{ id: 'share', label: 'Flagged windows', get: (x) => x.share, fmt: (v) => pct(v, 1), ref: d.cohort.share.p50 }];
   for (const c of Object.keys(d.cohort.checks).sort((a, b) => d.cohort.checks[b].mean - d.cohort.checks[a].mean)) {
     metrics.push({ id: 'c:' + c, label: friendly(c), get: (x) => x.means[c] ?? null, fmt: (v) => fix(v), ref: d.cohort.checks[c].p50 });
   }
-  for (const k of ['reactMs', 'onTarget', 'aimErr', 'cps', 'clickCv', 'wtap', 'jumpReset']) {
+  for (const k of ['reactMs', 'onTarget', 'aimErr', 'flickOver', 'switchMs', 'cps', 'clickCv', 'fightDist', 'strafeHz', 'wtap', 'jumpReset', 'combo', 'dmgRatio']) {
     if (!d.play || !d.play.stats[k]) continue;
     metrics.push({ id: 's:' + k, label: STATS[k].label, get: (x) => (x.st || {})[k] ?? null, fmt: (v) => fmtStat(k, v) + (STATS[k].unit ? ' ' + STATS[k].unit : ''), ref: d.play.stats[k].p50 });
   }

@@ -232,6 +232,7 @@ function create(ctx) {
       for (const [c, v] of Object.entries(x.checks)) if (v.w > 0) means[c] = +(v.sum / v.w).toFixed(4);
       const st = {};
       for (const [k, v] of Object.entries(x.stats || {})) if (v.w > 0) st[k] = +(v.s / v.w).toFixed(4);
+      for (const [k, v] of Object.entries(profilesLib.derive(x.x || {}, x.comboMax))) st[k] = v.mean;
       return { d, fights: x.fights, alerts: x.alerts, share: x.wWin > 0 ? +(x.wFlag / x.wWin).toFixed(4) : null, means, st };
     });
     // play-style numbers over the last 30 days, each against the server's other players
@@ -241,7 +242,9 @@ function create(ctx) {
       const list = co.stats[k];
       v.p50 = median(list); v.below = below(list, v.mean); v.n = (list || []).length;
     }
-    return { ...rest, days: dayList, summary, play, cohort: { players: co.players, checks,
+    // everything kept, for looking back: no comparison with other players (theirs is the last 30 days)
+    const playAll = profilesLib.style(prof, '');
+    return { ...rest, days: dayList, summary, play, playAll, cohort: { players: co.players, checks,
       share: { value: summary.share30, p50: median(co.share), below: below(co.share, summary.share30) } } };
   }
 

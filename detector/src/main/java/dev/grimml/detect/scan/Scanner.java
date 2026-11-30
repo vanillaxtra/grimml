@@ -50,9 +50,11 @@ public final class Scanner implements Runnable {
 
         // a scored window: every feature (NaN = not computed), each enabled model's score and window threshold,
         // how busy it was (attack packets and all tracked events, the training data's attack_count/event_count)
-        // and where the crosshair sat on the opponent (Schema4Features.aimZones)
+        // and where the crosshair sat on the opponent (Schema4Features.aimZones) and the play-style numbers
+        // (PlayStyle); those two count only what is new since the player's previous window
         default void window(UUID player, double[] features, java.util.List<String> checks, double[] scores,
-                            double[] thresholds, int attacks, int events, int[] zones) {
+                            double[] thresholds, int attacks, int events, int[] zones,
+                            dev.grimml.detect.features.PlayStyle.Result style) {
         }
     }
 
@@ -136,6 +138,7 @@ public final class Scanner implements Runnable {
     private final Window4 w4;
     private final double[] combined = new double[Features.NAMES.length + Schema4Features.NAMES.length];
     private final Map<UUID, Map<String, Fight>> fights = new HashMap<>();
+    private final Map<UUID, Integer> styleFrom = new HashMap<>(); // the last tick a window line covered, per player
     private final Map<UUID, Grid> grids = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, Lunge> lunges = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean[] hasAim;
@@ -208,6 +211,7 @@ public final class Scanner implements Runnable {
         grids.keySet().removeIf(id -> !tracks.containsKey(id));
         lunges.keySet().removeIf(id -> !tracks.containsKey(id));
         failedPlayers.removeIf(id -> !tracks.containsKey(id));
+        styleFrom.keySet().removeIf(id -> !tracks.containsKey(id));
 
         for (var e : tracks.entrySet()) {
             UUID id = e.getKey();
@@ -265,8 +269,12 @@ public final class Scanner implements Runnable {
                     sink.live(id, m.checkName(), fight.windows(), fight.flagged(), fight.meanScore());
                 }
                 if (collect) {
+                    int from = styleFrom.getOrDefault(id, Integer.MIN_VALUE);
+                    styleFrom.put(id, w4.tick[w4.n - 1]);
                     sink.window(id, f, names, java.util.Arrays.copyOf(scores, names.size()),
-                            java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m, Schema4Features.aimZones(w4));
+                            java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m,
+                            Schema4Features.aimZones(w4, from),
+                            dev.grimml.detect.features.PlayStyle.compute(w4, from));
                 }
             } catch (RuntimeException ex) {
                 if (failedPlayers.add(id)) {

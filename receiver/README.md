@@ -161,6 +161,25 @@ server's players, and a chart over time for any of them. Everything is hoverable
 weighted by the fight's `keep`. Uploads from plugins older than this have no `z`/`hp`, so the figure fills only from
 newer fights.
 
+Play style is grouped into Aim (flicks past / short of the target, jitter, micro-corrections, target switch time,
+pre-aim), Movement (strafe switches and hold, clockwise share, fighting and hit distance, w-tap, jump resets),
+Clicking and hotbar (left and right clicks, number keys vs scroll, off-hand swaps), Fights (combo length, longest
+combo, hits per kill, wins after the first hit, damage dealt / taken, kills / deaths) and Items (re-totem, pearl and
+gapple timing). There are also cards for the mouse sensitivity estimate (in-game %, how steady it is, and when it
+changed), turn speed, click gaps (left / right, with a pattern hint) and the hotbar (slots picked and what usually sits in
+them). The fight table adds snap turns, flick snaps, shield → axe and combo per fight. These come from the window's `"x"`
+sums and the `"ts"`, `"gl"`, `"gr"`, `"hb"`, `"hl"` and `"sens"` fields; each window counts only what is new since the
+last window, because windows overlap. Mouse acceleration curves can't be shown: the server sees how far the view
+turned, not how fast the hand moved.
+
+**Every fight, kept for good.** The plugin still samples which fights it sends in full (that is the training data), but
+since this version every other fight is sent too, as one small `"type":"fsum"` line: the fight's windows added together
+(per feature sum, sum of squares and count, crosshair-to-hit and CPS histograms, aim grid, up to 200 hit positions,
+play-style sums, top hotbar layouts, sensitivity estimates). Fight lines from such plugins say `"all":true`, so each
+fight counts once instead of 1 / keep. Training ignores `fsum` lines. Profile days are kept for ever
+(`PROFILE_KEEP_DAYS` to cap them), and the page has *Last 30 days* / *All time*. Making a `/grimml web <player>` link
+also sends that player's fights the plugin is still holding (`"view":true`), so the page is up to date.
+
 **Files.** `telemetry-data/profiles/<server>/<player>.json` and `_index.json`; `profiles/_done.txt` lists the uploads
 already read, so a restart reads only new ones (delete `profiles/` to rebuild them all;
 a new profile format, `profiles/_version`, does that by itself at start). A removal request for one server

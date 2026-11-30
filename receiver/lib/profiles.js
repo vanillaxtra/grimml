@@ -16,6 +16,10 @@
  * plugin's aim zones: "z" a 10 x 20 grid of every tick near an opponent, 9 cm cells, plus an "off the grid" bin,
  * weighted by their fight's 1 / keep like everything else; "hp" every hit's exact x,y in cm, kept as the player's
  * last HITS hits).
+ * Newer plugins add a play-style block (PlayStyle and PvpLog in the plugin): "x" sums and counts by name (SUMS; each
+ * window counts only what is new since the player's previous window, so they add up), histograms "ts" turn speed,
+ * "gl"/"gr" left/right click gaps, "hb" hotbar slots picked, "hl" the hotbar layout and "sens" [percent, fit]. DERIVED
+ * turns the sums into the numbers the page shows, next to the STATS ones.
  * When VERSION changes, every profile is rebuilt from the stored uploads at start.
  */
 'use strict';
@@ -28,12 +32,13 @@ const readline = require('readline');
 const SERVER = /^[0-9a-f]{32}$/;
 const PLAYER = /^[0-9a-f]{16}$/;
 const DAY_S = 86_400;
-const KEEP_DAYS = 120;
+// days kept per player: PROFILE_KEEP_DAYS, 0 (the default) = for ever, so old profiles can still be looked at
+const KEEP_DAYS = Math.max(0, Number(process.env.PROFILE_KEEP_DAYS) || 0);
 const RECENT_ALERTS = 100;
 const RECENT_FIGHTS = 40;
 const RECENT_MARKS = 20;
 const WINDOW_DAYS = 30; // the "now" numbers: last 30 days
-const VERSION = '3';    // bump to rebuild every profile from the uploads (new fields read from old uploads)
+const VERSION = '5';    // bump to rebuild every profile from the uploads (new fields read from old uploads)
 const ZONES = 201;      // 10 x 20 grid + off the grid (Schema4Features.aimZones in the plugin)
 const HITS = 3000;      // exact hit positions kept per player
 
@@ -59,8 +64,54 @@ const STATS = {
   crystalMs: ['crystal_break_ms_mean', 1],
   shieldMs: ['shield_axe_reaction_ms_mean', 1],
 };
+// the play-style block's sums and counts (names the plugin sends)
+const SUMS = new Set(['flkN', 'flkOver', 'flkUnder', 'flkOn', 'flkEnd', 'jitS', 'jitN', 'acqN', 'mcS', 'swS', 'swN',
+  'preN', 'preOn', 'preErrS', 'strS', 'fightT', 'holdS', 'holdN', 'cw', 'ccw', 'distS', 'distN', 'hdS', 'hdN', 'kbN',
+  'jrS', 'jrN', 'wtS', 'wtN', 'swapN', 'keyN', 'scrollN', 'offN', 'lN', 'rN',
+  'dmgOut', 'dmgIn', 'hitsOut', 'kills', 'deaths', 'hitsToKill', 'firstN', 'firstWon', 'comboS', 'comboN', 'pops',
+  'retotS', 'retotN', 'retotMiss', 'pearlN', 'pearlHurtS', 'pearlHurtN', 'gapN', 'gapHpS', 'gapHurtS', 'gapHurtN']);
+// shown numbers from the sums: [top, bottom, multiplier]; bottom can be a list (added up)
+const DERIVED = {
+  flickOver: ['flkOver', 'flkN', 1],          // flicks that went past the opponent
+  flickUnder: ['flkUnder', 'flkN', 1],        // flicks that stopped short
+  flickEnd: ['flkEnd', 'flkN', 1],            // where flicks stop, degrees (+ past, - short)
+  jitter: ['jitS', 'jitN', 1],                // change of turn speed while on the opponent, degrees a tick
+  microCorr: ['mcS', 'acqN', 1],              // direction changes in the half second after landing on them
+  switchMs: ['swS', 'swN', 1],                // last hit on one opponent -> first hit on the next
+  preAim: ['preOn', 'preN', 1],               // already within 10 degrees when an opponent came within 6 blocks
+  preErr: ['preErrS', 'preN', 1],
+  strafeHz: ['strS', 'fightT', 1],            // left <-> right strafe switches a second
+  strafeHoldMs: ['holdS', 'holdN', 1],
+  clockwise: ['cw', ['cw', 'ccw'], 1],        // circling the opponent clockwise (seen from above)
+  fightDist: ['distS', 'distN', 1],           // blocks to the opponent while fighting
+  hitDist: ['hdS', 'hdN', 1],                 // blocks to the opponent when hitting
+  jumpResetMs: ['jrS', 'jrN', 1],             // knockback -> jump
+  jumpResetShare: ['jrN', 'kbN', 1],
+  wtapLenMs: ['wtS', 'wtN', 1],               // forward released -> pressed again
+  keyShare: ['keyN', 'swapN', 1],             // hotbar changes by number key (2+ slots)
+  scrollShare: ['scrollN', 'swapN', 1],
+  offhandPerMin: ['offN', 'fightT', 60],
+  leftCps: ['lN', 'fightT', 1],
+  rightCps: ['rN', 'fightT', 1],              // right clicks (blocks, webs, items) a second while fighting
+  combo: ['comboS', 'comboN', 1],             // hits in a row before the opponent hits back
+  hitsPerKill: ['hitsToKill', 'kills', 1],
+  firstHitWin: ['firstWon', 'firstN', 1],     // won the fights they opened
+  dmgRatio: ['dmgOut', 'dmgIn', 1],
+  kd: ['kills', 'deaths', 1],
+  retotemMs: ['retotS', 'retotN', 1],         // off-hand totem popped -> a new one there
+  retotemMiss: ['retotMiss', ['retotN', 'retotMiss'], 1],
+  pearlHurtMs: ['pearlHurtS', 'pearlHurtN', 1], // hurt -> pearl
+  gappleHp: ['gapHpS', 'gapN', 1],            // hearts when eating a golden apple
+  gappleHurtMs: ['gapHurtS', 'gapHurtN', 1],
+};
+const TS_BINS = 10;   // turn speed a tick: <0.1, 0.1-0.2, ... doubling, 25.6+ degrees
+const GAP_BINS = 20;  // click gaps, 25 ms bins
+const SENS_BINS = 401; // 0..200% in 0.5% steps
+const LAYOUTS = 30;   // hotbar layouts kept per day
 const REACT_BINS = 16; // 0..15+ ticks (50 ms each)
 const CPS_BINS = 21;   // 0..20+
+// window stats also shown per fight in the recent-fights table (their mean over the fight's windows)
+const FIGHT_STATS = ['reactMs', 'onTarget', 'cps', 'snap', 'flick', 'shieldMs'];
 
 function dayOf(t) {
   return new Date(t * 1000).toISOString().slice(0, 10);
@@ -98,8 +149,9 @@ function addTo(arr, len, i, v) {
 }
 
 // one window's play-style numbers into its day (wt = 1 / keep of its fight)
-function addWindow(prof, t, wt, vals, z, hp) {
+function addWindow(prof, t, wt, vals, z, hp, ps) {
   const d = day(prof, t);
+  if (ps) addStyle(d, wt, ps);
   d.stats = d.stats || {};
   for (const [k, v] of Object.entries(vals)) {
     const s = d.stats[k] || (d.stats[k] = { w: 0, s: 0, q: 0 });
@@ -114,12 +166,119 @@ function addWindow(prof, t, wt, vals, z, hp) {
   }
 }
 
+// an "fsum" line (a fight the plugin did not send in full, its windows added together) into its day; col maps a
+// stat to its feature index. Returns the per-fight numbers for the recent-fights table.
+function addSum(prof, o, col) {
+  const d = day(prof, o.t);
+  const nums = (a, len) => (Array.isArray(a) && (len == null || a.length === len) && a.every((v) => Number.isFinite(v)) ? a : null);
+  const ints = (a, len) => (nums(a, len) && a.every((v) => Number.isInteger(v) && v >= 0) ? a : null);
+  const fs = nums(o.fs); const fq = nums(o.fq); const fn = ints(o.fn);
+  const st = {};
+  if (fs && fq && fn && fs.length === fq.length && fs.length === fn.length) {
+    d.stats = d.stats || {};
+    for (const [k, i] of Object.entries(col)) {
+      const n = fn[i];
+      if (!(i < fs.length) || !n) continue;
+      const mul = STATS[k][1];
+      const a = d.stats[k] || (d.stats[k] = { w: 0, s: 0, q: 0 });
+      a.w += n; a.s += fs[i] * mul; a.q += fq[i] * mul * mul;
+      if (FIGHT_STATS.includes(k)) st[k] = round((fs[i] * mul) / n);
+    }
+  }
+  const rh = ints(o.rh, REACT_BINS); if (rh) for (let i = 0; i < REACT_BINS; i++) d.react = addTo(d.react, REACT_BINS, i, rh[i]);
+  const ch = ints(o.ch, CPS_BINS); if (ch) for (let i = 0; i < CPS_BINS; i++) d.cpsH = addTo(d.cpsH, CPS_BINS, i, ch[i]);
+  const z = ints(o.z, ZONES); if (z) for (let i = 0; i < ZONES; i++) d.z = addTo(d.z, ZONES, i, z[i]);
+  if (Array.isArray(o.hp) && o.hp.length % 2 === 0 && o.hp.length <= 400 && o.hp.every((v) => Number.isInteger(v) && Math.abs(v) <= 300)) {
+    prof.hits = prof.hits || [];
+    for (let i = 0; i + 1 < o.hp.length; i += 2) prof.hits.push([o.t, o.hp[i], o.hp[i + 1]]);
+  }
+  // play style: the same checks as a window's, layouts and sensitivity estimates one by one
+  const ps = readStyle({ x: o.x, ts: o.ts, gl: o.gl, gr: o.gr, hb: o.hb }) || {};
+  if (ps.x || ps.ts || ps.gl || ps.gr || ps.hb) addStyle(d, 1, ps);
+  if (Array.isArray(o.hls)) {
+    for (const l of o.hls.slice(0, 3)) {
+      if (!Array.isArray(l) || l.length !== 10) continue;
+      const hl = ints(l.slice(0, 9), 9); const n = l[9];
+      if (hl && hl.every((v) => v <= 63) && Number.isInteger(n) && n > 0) {
+        const key = hl.join(',');
+        d.hl = d.hl || {};
+        if (d.hl[key] != null || Object.keys(d.hl).length < LAYOUTS) d.hl[key] = (d.hl[key] || 0) + n;
+      }
+    }
+  }
+  if (Array.isArray(o.sv)) {
+    for (const v of o.sv.slice(0, 60)) if (Number.isFinite(v) && v >= 0 && v <= 200) d.sens = addTo(d.sens, SENS_BINS, Math.round(v * 2), 1);
+  }
+  const x = ps.x || {};
+  for (const [k, v] of Object.entries(derive(x))) if (['combo', 'dmgRatio', 'switchMs', 'flickOver'].includes(k)) st[k] = v.mean;
+  if (x.kills) st.kills = x.kills;
+  if (x.deaths) st.deaths = x.deaths;
+  return st;
+}
+
+// the play-style block of one window into its day
+function addStyle(d, wt, ps) {
+  if (ps.x) {
+    d.x = d.x || {};
+    for (const [k, v] of Object.entries(ps.x)) d.x[k] = (d.x[k] || 0) + v * wt;
+    if (ps.comboMax) d.comboMax = Math.max(d.comboMax || 0, ps.comboMax);
+  }
+  for (const [k, len] of [['ts', TS_BINS], ['gl', GAP_BINS], ['gr', GAP_BINS], ['hb', 9]]) {
+    if (ps[k]) for (let i = 0; i < len; i++) d[k] = addTo(d[k], len, i, ps[k][i] * wt);
+  }
+  if (ps.hl) {
+    const key = ps.hl.join(',');
+    d.hl = d.hl || {};
+    if (d.hl[key] != null || Object.keys(d.hl).length < LAYOUTS) d.hl[key] = (d.hl[key] || 0) + wt;
+  }
+  if (ps.sens) d.sens = addTo(d.sens, SENS_BINS, Math.round(ps.sens[0] * 2), wt);
+}
+
+// a window's play-style block, checked: only known names and sane numbers
+function readStyle(o) {
+  const ps = {};
+  let any = false;
+  if (o.x && typeof o.x === 'object' && !Array.isArray(o.x)) {
+    const x = {};
+    for (const [k, v] of Object.entries(o.x)) {
+      if (SUMS.has(k) && Number.isFinite(v) && Math.abs(v) < 1e7) x[k] = v;
+    }
+    if (Number.isFinite(o.x.comboMax) && o.x.comboMax > 0 && o.x.comboMax < 1000) ps.comboMax = o.x.comboMax;
+    if (Object.keys(x).length) { ps.x = x; any = true; }
+  }
+  const ints = (a, len, max) => (Array.isArray(a) && a.length === len && a.every((v) => Number.isInteger(v) && v >= 0 && v <= max) ? a : null);
+  for (const [k, len] of [['ts', TS_BINS], ['gl', GAP_BINS], ['gr', GAP_BINS], ['hb', 9]]) {
+    const a = ints(o[k], len, 100000);
+    if (a) { ps[k] = a; any = true; }
+  }
+  const hl = ints(o.hl, 9, 63);
+  if (hl) { ps.hl = hl; any = true; }
+  if (Array.isArray(o.sens) && o.sens.length === 2 && Number.isFinite(o.sens[0]) && Number.isFinite(o.sens[1])
+    && o.sens[0] >= 0 && o.sens[0] <= 200 && o.sens[1] >= 0.8 && o.sens[1] <= 1) { ps.sens = o.sens; any = true; }
+  return any ? ps : null;
+}
+
 const round = (v, n = 4) => (v == null ? null : +v.toFixed(n));
+
+// the shown numbers from summed play-style sums
+function derive(x, comboMax) {
+  const out = {};
+  const get = (k) => (Array.isArray(k) ? k.reduce((s, j) => s + (x[j] || 0), 0) : x[k] || 0);
+  for (const [k, [top, bottom, mul]] of Object.entries(DERIVED)) {
+    const b = get(bottom);
+    if (b > 0) out[k] = { mean: round((get(top) / b) * mul), sd: null, w: round(b, 1) };
+  }
+  if (comboMax) out.comboMax = { mean: comboMax, sd: null, w: 1 };
+  return out;
+}
 
 // the play-style numbers over days from..: per stat mean and spread across windows, the histograms and zone grids
 function style(prof, from) {
   const acc = {};
   let react = null; let cpsH = null; let z = null;
+  let y = null; let comboMax = 0; let ts = null; let gl = null; let gr = null; let hb = null; let sens = null;
+  const layouts = {};
+  const sensDays = {};
   const sum = (a, b, len) => { if (!b) return a; a = a || new Array(len).fill(0); for (let i = 0; i < len; i++) a[i] += b[i]; return a; };
   for (const [d, x] of Object.entries(prof.days)) {
     if (d < from) continue;
@@ -129,6 +288,12 @@ function style(prof, from) {
     }
     react = sum(react, x.react, REACT_BINS); cpsH = sum(cpsH, x.cpsH, CPS_BINS);
     z = sum(z, x.z, ZONES);
+    if (x.x) { y = y || {}; for (const [k, v] of Object.entries(x.x)) y[k] = (y[k] || 0) + v; }
+    comboMax = Math.max(comboMax, x.comboMax || 0);
+    ts = sum(ts, x.ts, TS_BINS); gl = sum(gl, x.gl, GAP_BINS); gr = sum(gr, x.gr, GAP_BINS); hb = sum(hb, x.hb, 9);
+    sens = sum(sens, x.sens, SENS_BINS);
+    for (const [k, v] of Object.entries(x.hl || {})) layouts[k] = (layouts[k] || 0) + v;
+    if (x.sens) sensDays[d] = sensMode(x.sens).pct;
   }
   const stats = {};
   for (const [k, a] of Object.entries(acc)) {
@@ -136,9 +301,37 @@ function style(prof, from) {
     const mean = a.s / a.w;
     stats[k] = { mean: round(mean), sd: round(Math.sqrt(Math.max(0, a.q / a.w - mean * mean))), w: round(a.w, 1) };
   }
+  Object.assign(stats, derive(y || {}, comboMax));
   const r = (arr) => (arr ? arr.map((v) => round(v, 2)) : null);
-  const hits = (prof.hits || []).filter(([t]) => dayOf(t) >= from).map(([, x, y]) => [x, y]);
-  return { stats, react: r(react), cps: r(cpsH), z: r(z), hits };
+  const hits = (prof.hits || []).filter(([t]) => dayOf(t) >= from).map(([, hx, hy]) => [hx, hy]);
+  const layout = Object.entries(layouts).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([k, v]) => ({ slots: k.split(',').map(Number), w: round(v, 1) }));
+  // sensitivity: the most common estimate, how much of the estimates sit within 1% of it, and per day
+  let sensOut = null;
+  if (sens) {
+    const m = sensMode(sens);
+    const all = sens.reduce((s, v) => s + v, 0);
+    let near = 0;
+    for (let i = Math.max(0, m.i - 2); i <= Math.min(SENS_BINS - 1, m.i + 2); i++) near += sens[i];
+    sensOut = { pct: m.pct, share: round(near / all, 3), windows: round(all, 1), days: sensDays,
+      bins: trimBins(sens) };
+  }
+  return { stats, react: r(react), cps: r(cpsH), z: r(z), hits, turn: r(ts), gapL: r(gl), gapR: r(gr), slots: r(hb),
+    layout, sens: sensOut };
+}
+
+function sensMode(bins) {
+  let i = 0;
+  for (let j = 1; j < bins.length; j++) if (bins[j] > bins[i]) i = j;
+  return { i, pct: i / 2 };
+}
+
+// the non-empty part of the sensitivity histogram: {from (percent), step 0.5, counts}
+function trimBins(bins) {
+  let a = 0; let b = bins.length - 1;
+  while (a < b && !bins[a]) a++;
+  while (b > a && !bins[b]) b--;
+  return { from: a / 2, counts: bins.slice(a, b + 1).map((v) => round(v, 2)) };
 }
 
 // the numbers the list, the header and the cohort use; "now" = last WINDOW_DAYS days
@@ -221,6 +414,7 @@ function create({ dataDir, log = console.log }) {
     let col = {};          // stat -> index in a window's f array, from the header's feature names
     const keep = new Map(); // fight g -> keep, for the windows
     const windows = [];     // read after every fight line is known
+    const fightRefs = new Map(); // fight g -> its recent-fights entry
     for await (const line of lines) {
       if (!line) continue;
       let o;
@@ -245,14 +439,15 @@ function create({ dataDir, log = console.log }) {
         const zone = (a) => (Array.isArray(a) && a.length === ZONES && a.every((v) => Number.isInteger(v) && v >= 0) ? a : null);
         const points = (a) => (Array.isArray(a) && a.length % 2 === 0 && a.length <= 400
           && a.every((v) => Number.isInteger(v) && Math.abs(v) <= 300) ? a : null);
-        windows.push({ p: o.p, t: o.t, g: o.g, vals, z: zone(o.z), hp: points(o.hp) });
+        windows.push({ p: o.p, t: o.t, g: o.g, vals, z: zone(o.z), hp: points(o.hp), ps: readStyle(o) });
         continue;
       }
-      if (o.type === 'fight' && o.g != null) keep.set(o.g, Number(o.keep) > 0 ? Math.min(1, Number(o.keep)) : 1);
+      if (o.type === 'fight' && o.g != null) keep.set(o.g, o.all === true ? 1 : Number(o.keep) > 0 ? Math.min(1, Number(o.keep)) : 1);
       const prof = get(o.p, o.t);
       prof.first = Math.min(prof.first, o.t);
       prof.last = Math.max(prof.last, o.end || o.t);
-      if (o.type === 'fight') addFight(prof, o);
+      if (o.type === 'fight') { const f = addFight(prof, o); if (o.g != null) fightRefs.set(o.g, f); }
+      else if (o.type === 'fsum') { const f = addFight(prof, { ...o, all: true }); f.st = addSum(prof, o, col); f.sum = true; }
       else if (o.type === 'alert') addAlert(prof, o);
       else if (o.type === 'label' && (o.label === 'cheat' || o.label === 'legit')) {
         prof.labels.push({ t: o.t, label: o.label, kind: typeof o.kind === 'string' ? o.kind.slice(0, 20) : null });
@@ -262,11 +457,28 @@ function create({ dataDir, log = console.log }) {
         prof.bans = prof.bans.slice(-RECENT_MARKS);
       }
     }
+    const perFight = new Map(); // g -> per-fight sums for the recent-fights table
     for (const w of windows) {
-      addWindow(get(w.p, w.t), w.t, 1 / (keep.get(w.g) || 1), w.vals, w.z, w.hp);
+      addWindow(get(w.p, w.t), w.t, 1 / (keep.get(w.g) || 1), w.vals, w.z, w.hp, w.ps);
+      const pf = perFight.get(w.g) || (perFight.set(w.g, { n: {}, s: {}, x: {} }), perFight.get(w.g));
+      for (const k of FIGHT_STATS) {
+        if (w.vals[k] != null) { pf.s[k] = (pf.s[k] || 0) + w.vals[k]; pf.n[k] = (pf.n[k] || 0) + 1; }
+      }
+      if (w.ps && w.ps.x) for (const [k, v] of Object.entries(w.ps.x)) pf.x[k] = (pf.x[k] || 0) + v;
+    }
+    for (const [g, pf] of perFight) {
+      const f = fightRefs.get(g);
+      if (!f) continue;
+      f.st = {};
+      for (const k of Object.keys(pf.s)) f.st[k] = round(pf.s[k] / pf.n[k]);
+      for (const [k, v] of Object.entries(derive(pf.x))) {
+        if (['combo', 'dmgRatio', 'switchMs', 'flickOver'].includes(k)) f.st[k] = v.mean;
+      }
+      if (pf.x.kills) f.st.kills = pf.x.kills;
+      if (pf.x.deaths) f.st.deaths = pf.x.deaths;
     }
     const nowS = Math.floor(Date.now() / 1000);
-    const cut = dayOf(nowS - KEEP_DAYS * DAY_S);
+    const cut = KEEP_DAYS ? dayOf(nowS - KEEP_DAYS * DAY_S) : '';
     const indexFile = path.join(dir, '_index.json');
     const index = readJson(indexFile, {});
     for (const [p, prof] of touched) {
@@ -280,7 +492,8 @@ function create({ dataDir, log = console.log }) {
   }
 
   function addFight(prof, o) {
-    const keep = Number(o.keep) > 0 ? Math.min(1, Number(o.keep)) : 1;
+    // a plugin that sends every fight (in full or as an fsum) says "all": each counts once; older ones were sampled
+    const keep = o.all === true ? 1 : Number(o.keep) > 0 ? Math.min(1, Number(o.keep)) : 1;
     const wt = 1 / keep;
     const windows = Math.max(0, Number(o.windows) || 0);
     const flagged = Math.max(0, Math.min(windows, Number(o.flagged) || 0));
@@ -296,8 +509,10 @@ function create({ dataDir, log = console.log }) {
     }
     prof.fightsRecent.push({ t: o.t, end: o.end || o.t, windows, flagged, band: String(o.band || ''),
       max, label: o.label || null, banned: o.banned === true });
+    const entry = prof.fightsRecent[prof.fightsRecent.length - 1];
     prof.fightsRecent.sort((x, y) => x.t - y.t);
     prof.fightsRecent = prof.fightsRecent.slice(-RECENT_FIGHTS);
+    return entry;
   }
 
   function addAlert(prof, o) {
@@ -405,4 +620,4 @@ function create({ dataDir, log = console.log }) {
   return { add, backfill, player, players, servers, find, cohort, summarise, busy, ingestFile };
 }
 
-module.exports = { create, summarise, style, dayOf, PLAYER, SERVER, ZONES, WINDOW_DAYS, DAY_S };
+module.exports = { create, summarise, style, derive, dayOf, PLAYER, SERVER, ZONES, WINDOW_DAYS, DAY_S };

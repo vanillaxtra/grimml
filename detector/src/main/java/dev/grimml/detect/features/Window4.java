@@ -26,6 +26,15 @@ public final class Window4 {
     public final int[] eType, eTick, eB, eC, eD, eG, eClientTick;
     public final long[] eNanos, eA;
 
+    // style-only data (PlayStyle, telemetry): right clicks, kept apart from the events above so the model inputs
+    // never change; and the hotbar layout when the window was taken
+    public static final int S_USE = 1, S_USE_OFF = 2, S_PLACE = 3;
+    public int sm;
+    public final int[] sKind = new int[STYLE_CAP], sTick = new int[STYLE_CAP], sClientTick = new int[STYLE_CAP];
+    public final long[] sNanos = new long[STYLE_CAP];
+    public final int[] layout = new int[9];
+    public static final int STYLE_CAP = 512;
+
     public Window4(int frameCap, int eventCap) {
         tick = new int[frameCap];
         flags = new int[frameCap];

@@ -209,6 +209,16 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>play-style-self-check</id>
+                        <phase>test</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>dev.grimml.detect.features.PlayStyleSelfCheck</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <skip>${skipTests}</skip>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>web-link-self-check</id>
                         <phase>test</phase>
                         <goals><goal>java</goal></goals>

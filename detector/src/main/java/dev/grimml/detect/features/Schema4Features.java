@@ -249,12 +249,18 @@ public final class Schema4Features {
      *   +-150, y within -50..250; hits further out are left out).
      */
     public static int[] aimZones(Window4 w) {
+        return aimZones(w, Integer.MIN_VALUE);
+    }
+
+    // only ticks after fromTick, up to the window's last frame (windows overlap; see PlayStyle)
+    public static int[] aimZones(Window4 w, int fromTick) {
+        int toTick = w.n > 0 ? w.tick[w.n - 1] : Integer.MIN_VALUE;
         Schema4Features f = new Schema4Features();
         f.w = w;
         int[] grid = new int[ZONES];
         double[] p = new double[2];
         for (int i = 0; i < w.n; i++) {
-            if (f.crosshairAt(i, p)) {
+            if (w.tick[i] > fromTick && w.tick[i] <= toTick && f.crosshairAt(i, p)) {
                 int col = (int) Math.floor((p[0] + ZONE_COLS * ZONE_W / 2) / ZONE_W);
                 int row = (int) Math.floor(p[1] / ZONE_W);
                 grid[col < 0 || col >= ZONE_COLS || row < 0 || row >= ZONE_ROWS ? ZONES - 1 : row * ZONE_COLS + col]++;
@@ -263,7 +269,7 @@ public final class Schema4Features {
         int[] hits = new int[2 * w.m];
         int h = 0;
         for (int e = 0; e < w.m; e++) {
-            if (f.isPlayerAttack(e)) {
+            if (f.isPlayerAttack(e) && w.eTick[e] > fromTick && w.eTick[e] <= toTick) {
                 int k = f.frameIndexAt(w.eTick[e]);
                 if (k >= 0 && f.crosshairAt(k, p)) {
                     int x = (int) Math.round(p[0] * 100);

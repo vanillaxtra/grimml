@@ -46,6 +46,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class GrimMLDetector extends JavaPlugin implements Listener, TabCompleter {
 
+    private final dev.grimml.detect.style.PvpLog pvp = new dev.grimml.detect.style.PvpLog(); // fight results (telemetry)
+    private int samples;
     private static final int ATTACK_CAP = 2048; // events kept per player (about 60-80 a second in a fight)
     // bump this when config.yml keys are added, renamed or change meaning
     public static final int CONFIG_VERSION = 4;
@@ -143,10 +145,14 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
             @Override
             public void window(UUID id, double[] features, List<String> checks, double[] scores, double[] thresholds,
-                               int attacks, int events, int[] zones) {
+                               int attacks, int events, int[] zones, dev.grimml.detect.features.PlayStyle.Result style) {
+                java.util.Map<String, Double> fights = pvp.drain(id); // drained either way, so nothing piles up
                 if (!bypasses(id, "telemetry")) {
+                    if (style != null && fights != null) {
+                        fights.forEach((k, v) -> style.x.merge(k, v, k.equals("comboMax") ? Math::max : Double::sum));
+                    }
                     telemetry.window(id, System.currentTimeMillis(), features, checks, scores, thresholds, attacks,
-                            events, zones, bypasses(id, "trusted"));
+                            events, zones, style, bypasses(id, "trusted"));
                 }
             }
 
@@ -548,6 +554,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         exempt.remove(id);
         names.remove(id);
         bypass.remove(id);
+        pvp.forget(id);
         alertsOff.remove(id);
         if (e.getPlayer().hasPermission("grimml.alerts")) {
             staffLeft.put(id, System.currentTimeMillis());
@@ -563,6 +570,8 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
     private void sample() {
         long now = System.nanoTime();
+        boolean layoutNow = (samples++ % 10) == 0 && telemetry != null && telemetry.enabled(); // once a second
+        pvp.sweep(now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerTrack t = tracks.get(p.getUniqueId());
             if (t == null) {
@@ -575,6 +584,18 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
             }
             t.hotbarCats = cats;
             t.offCat = category(inv.getItemInOffHand());
+            if (layoutNow) {
+                int[] kinds = new int[9];
+                for (int i = 0; i < 9; i++) {
+                    var it = inv.getItem(i);
+                    kinds[i] = it == null ? 0 : dev.grimml.detect.features.PlayStyle.kind(it.getType().name(),
+                            it.getType().isBlock(), it.getType().isEdible());
+                }
+                t.layout = kinds;
+            }
+            if (pvp.waitingForTotem(p.getUniqueId())) {
+                pvp.offHand(p.getUniqueId(), inv.getItemInOffHand().getType() == org.bukkit.Material.TOTEM_OF_UNDYING, now);
+            }
             t.setLive(PlayerTrack.L_GLIDING, p.isGliding());
             if (t.grimUser == null) {
                 try {
@@ -648,6 +669,44 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         t.lastHurtNanos = System.nanoTime();
         if (e instanceof org.bukkit.event.entity.EntityDamageByEntityEvent be && be.getDamager() instanceof Player attacker) {
             t.lastAttackerEntityId = attacker.getEntityId();
+        }
+        if (e instanceof org.bukkit.event.entity.EntityDamageByEntityEvent be) {
+            Player by = be.getDamager() instanceof Player a ? a
+                    : be.getDamager() instanceof org.bukkit.entity.Projectile pr && pr.getShooter() instanceof Player s ? s : null;
+            if (by != null && by != victim) {
+                pvp.hit(by.getUniqueId(), victim.getUniqueId(), e.getFinalDamage(), System.nanoTime());
+            }
+        }
+    }
+
+    // fight results for the profile pages (PvpLog)
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onDeath(org.bukkit.event.entity.PlayerDeathEvent e) {
+        pvp.death(e.getEntity().getUniqueId(), System.nanoTime());
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onResurrect(org.bukkit.event.entity.EntityResurrectEvent e) {
+        // vanilla uses a totem in the main hand first, so only an off-hand pop needs a re-totem
+        if (e.getEntity() instanceof Player p
+                && p.getInventory().getItemInOffHand().getType() == org.bukkit.Material.TOTEM_OF_UNDYING
+                && p.getInventory().getItemInMainHand().getType() != org.bukkit.Material.TOTEM_OF_UNDYING) {
+            pvp.pop(p.getUniqueId(), System.nanoTime());
+        }
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPearl(org.bukkit.event.entity.ProjectileLaunchEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.EnderPearl pearl && pearl.getShooter() instanceof Player p) {
+            pvp.pearl(p.getUniqueId(), System.nanoTime());
+        }
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEat(org.bukkit.event.player.PlayerItemConsumeEvent e) {
+        var type = e.getItem().getType();
+        if (type == org.bukkit.Material.GOLDEN_APPLE || type == org.bukkit.Material.ENCHANTED_GOLDEN_APPLE) {
+            pvp.gapple(e.getPlayer().getUniqueId(), e.getPlayer().getHealth() / 2.0, System.nanoTime());
         }
     }
 
@@ -858,7 +917,27 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
             }
         }
         if (one) {
-            sendWebLink(sender, target, name, Map.of());
+            // the fights the plugin still holds for them go out first, so the page has them even if telemetry
+            // hadn't sent them yet (it waits a few minutes after a fight, then uploads every few minutes)
+            UUID who = target;
+            String whoName = name;
+            telemetry.sendPlayerNow(who, (fights, result) -> Bukkit.getScheduler().runTask(this, () -> {
+                if (sender instanceof Player p && !p.isOnline()) {
+                    return;
+                }
+                sendWebLink(sender, who, whoName, Map.of());
+                TagResolver r = TagResolver.resolver(Placeholder.unparsed("n", Integer.toString(fights)),
+                        Placeholder.unparsed("s", fights == 1 ? "" : "s"), Placeholder.unparsed("why", result));
+                if (result.startsWith("sent")) {
+                    if (fights > 0) {
+                        sender.sendMessage(mm("<dark_gray> - </dark_gray><gray>Sent <white><n></white> recent fight<s> "
+                                + "that hadn't gone out yet, so they're on the page.", r));
+                    }
+                } else if (!result.startsWith("nothing")) {
+                    sender.sendMessage(mm("<dark_gray> - </dark_gray><gray>Couldn't send their newest fights first "
+                            + "(<white><why></white>), so the page may miss the last few minutes.", r));
+                }
+            }));
             return;
         }
         // server links: names for the page's list (players in the last 14 days of alert history, read from its files

@@ -34,6 +34,7 @@ function claims(extra) {
   return { v: 1, s: S, r: 'player', p: A, nh: sha16('steve'), iat: now, exp: now + 600, n: crypto.randomBytes(18).toString('base64url'), ...extra };
 }
 const check = (ok, what) => assert.ok(ok, what);
+const bins = (len, i, v) => { const a = new Array(len).fill(0); a[i] = v; return a; };
 const zone = (i, n) => { const a = new Array(201).fill(0); a[i] = n; return a; };
 async function req(p, { method = 'GET', body, cookie, headers = {} } = {}) {
   const r = await fetch(BASE + p, { method, body, headers: { ...headers, ...(cookie ? { Cookie: cookie } : {}) } });
@@ -76,12 +77,22 @@ test('profile pages: links, sessions and scoping', async (t) => {
     const lines = [
       { type: 'header', schema: 5, plugin: 'test', mc: '1.21', models: 12, features: ['trig_entry_to_click_ticks_mean', 'cps', 'x'], lines: 6 },
       { type: 'fight', g: 1, p: A, t: now - 3600, end: now - 3500, windows: 10, flagged: 5, band: 'high', keep: 1, rand: false, max: { MLKillAura: 0.9 } },
-      { type: 'window', g: 1, p: A, t: now - 3600, a: 3, e: 9, f: [3, 12.4, 1], s: { MLKillAura: 0.9 }, z: zone(115, 6), hp: [-12, 140, 20, 95] },
-      { type: 'window', g: 2, p: A, t: now - 1800, a: 3, e: 9, f: [1, null, 1], s: { MLKillAura: 0.1 }, z: zone(200, 2) },
+      { type: 'window', g: 1, p: A, t: now - 3600, a: 3, e: 9, f: [3, 12.4, 1], s: { MLKillAura: 0.9 }, z: zone(115, 6), hp: [-12, 140, 20, 95],
+        // play style: unknown names are dropped, sensitivity estimates under 0.8 fit are ignored
+        x: { flkN: 2, flkOver: 1, comboS: 5, comboN: 2, comboMax: 3, bogus: 5 }, ts: bins(10, 3, 4), gr: bins(20, 8, 3),
+        hb: bins(9, 2, 1), hl: [1, 0, 0, 0, 0, 0, 0, 0, 11], sens: [87.5, 0.93] },
+      { type: 'window', g: 2, p: A, t: now - 1800, a: 3, e: 9, f: [1, null, 1], s: { MLKillAura: 0.1 }, z: zone(200, 2),
+        x: { flkN: 1, flkOver: 1 }, sens: [90, 0.5] },
       { type: 'alert', p: A, t: now - 3550, check: 'MLKillAura', conf: 87, flagged: 5, windows: 10 },
       { type: 'fight', g: 2, p: A, t: now - 1800, end: now - 1700, windows: 10, flagged: 0, band: 'low', keep: 0.5, rand: false, max: { MLKillAura: 0.1 } },
       { type: 'label', p: A, t: now - 1000, label: 'cheat', kind: 'killaura' },
       { type: 'fight', g: 3, p: B, t: now - 900, end: now - 850, windows: 8, flagged: 0, band: 'low', keep: 1, rand: true, max: { MLKillAura: 0.05 } },
+      // a plugin that reports every fight ("all"): a fight not sent in full arrives as one fsum line; both count once
+      { type: 'fsum', g: 4, p: B, t: now - 600, end: now - 540, windows: 4, flagged: 2, band: 'low', keep: 0.25, rand: false,
+        max: { MLKillAura: 0.6 }, all: true, n: 4, fs: [8, 40, 0], fq: [20, 410, 0], fn: [4, 4, 0], rh: bins(16, 2, 4),
+        ch: bins(21, 10, 4), z: zone(50, 3), hp: [5, 100], x: { flkN: 4, flkOver: 2 }, hls: [[1, 2, 0, 0, 0, 0, 0, 0, 11, 4]], sv: [100, 100.5] },
+      { type: 'fight', g: 5, p: B, t: now - 300, end: now - 280, windows: 2, flagged: 0, band: 'low', keep: 0.25, rand: false, max: {}, all: true },
+      { type: 'window', g: 5, p: B, t: now - 300, a: 1, e: 2, f: [4, 8, 1], s: { MLKillAura: 0.1 } },
     ];
     // window 1 (keep 1): 150 ms, 12.4 CPS; window 2 (keep 0.5, so weight 2): 50 ms -> mean (150 + 2 * 50) / 3
     const gz = zlib.gzipSync(lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
@@ -126,6 +137,13 @@ test('profile pages: links, sessions and scoping', async (t) => {
     check(play.react[3] === 1 && play.react[1] === 2 && play.cps[12] === 1, 'histograms');
     check(play.z[115] === 6 && play.z[200] === 4 && play.z.length === 201, 'aim grid summed, weighted by 1 / keep');
     check(JSON.stringify(play.hits) === '[[-12,140],[20,95]]' && pa.json.hits === undefined, 'exact hit positions, without times');
+    // play style: g 1 counts once, g 2 (keep 0.5) twice
+    check(play.stats.flickOver.mean === 0.75 && play.stats.combo.mean === 2.5 && play.stats.comboMax.mean === 3
+      && play.stats.bogus === undefined, `play-style sums turned into shares (${JSON.stringify(play.stats.flickOver)})`);
+    check(play.turn[3] === 4 && play.gapR[8] === 3 && play.slots[2] === 1, 'turn speed, click gap and hotbar histograms');
+    check(play.layout[0].slots[8] === 11 && play.sens.pct === 87.5 && play.sens.share === 1, `layout and sensitivity (${JSON.stringify(play.sens)})`);
+    const f1 = pa.json.fightsRecent.find((f) => f.band === 'high');
+    check(f1.st && f1.st.cps === 12.4 && f1.st.combo === 2.5, `per-fight numbers (${JSON.stringify(f1.st)})`);
     check(pa.json.days.some((x) => x.st && x.st.reactMs > 50 && x.st.reactMs < 150), 'per-day play stats for the trend chart');
     check((await req('/web/api/player?p=' + B, { cookie: s1.cookie })).status === 403, 'player link cannot open another player');
     check((await req('/web/api/players', { cookie: s1.cookie })).status === 403, 'player link cannot list players');
@@ -136,7 +154,19 @@ test('profile pages: links, sessions and scoping', async (t) => {
     check(s2.status === 200, 'server link opens');
     const pl = (await req('/web/api/players', { cookie: s2.cookie })).json;
     check(pl.total === 2 && pl.players[0].p === A, 'server list: both players, flagged first');
-    check((await req('/web/api/player?p=' + B, { cookie: s2.cookie })).status === 200, 'server link opens any of its players');
+    const pb = await req('/web/api/player?p=' + B, { cookie: s2.cookie });
+    check(pb.status === 200, 'server link opens any of its players');
+    // B: fight 3 (8 windows, old style), the fsum (4) and a full fight (2), all weight 1 -> 2 flagged of 14
+    const bp = pb.json.play;
+    check(Math.abs(pb.json.summary.share30 - 2 / 14) < 1e-3 && pb.json.fights === 3, `fsum and "all" fights count once (${pb.json.summary.share30})`);
+    check(bp.stats.reactMs.mean === 120 && bp.stats.reactMs.sd === 60 && bp.stats.cps.mean === 9.6,
+      `stats from the summed fight and the window (${JSON.stringify(bp.stats.reactMs)})`);
+    check(bp.react[2] === 4 && bp.react[4] === 1 && bp.cps[10] === 4 && bp.z[50] === 3 && JSON.stringify(bp.hits) === '[[5,100]]',
+      'fsum histograms, aim grid and hits');
+    check(bp.stats.flickOver.mean === 0.5 && bp.layout[0].slots[8] === 11 && bp.sens.pct === 100, 'fsum play style');
+    const fsum = pb.json.fightsRecent.find((f) => f.sum);
+    check(fsum && fsum.st.reactMs === 100 && fsum.st.cps === 10, `summed fight in the fight table (${JSON.stringify(fsum)})`);
+    check(pb.json.playAll && pb.json.playAll.stats.reactMs.mean === 120, 'all-time play style');
     check((await req('/web/api/player?p=../../x', { cookie: s2.cookie })).status === 400, 'path tricks refused');
 
     // admin panel: find a player by id on any server, open that server's profile pages

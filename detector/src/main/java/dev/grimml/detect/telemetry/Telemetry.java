@@ -103,8 +103,11 @@ public final class Telemetry {
         this.serverId = readOrMake(dir.resolve("server-id"), 16);
         this.salt = HexFormat.of().parseHex(readOrMake(dir.resolve("salt"), 32));
         this.webKey = HexFormat.of().parseHex(readOrMake(dir.resolve("web-key"), 32));
+        List<String> cols = java.util.Arrays.asList(featureNames);
+        int reactCol = cols.indexOf("trig_entry_to_click_ticks_mean");
+        int cpsCol = cols.indexOf("cps");
         this.sampler = new FightSampler(settings.sampling().toSampler(), this::addAll, new java.util.Random(),
-                System.currentTimeMillis());
+                System.currentTimeMillis(), () -> new FightSum(reactCol, cpsCol));
         settings(settings);
     }
 
@@ -173,9 +176,10 @@ public final class Telemetry {
     }
 
     // scan thread: one scored window. checks, scores and each model's window threshold line up.
-    // It joins the player's fight; the fight is sent or not when it ends (FightSampler).
+    // It joins the player's fight; when the fight ends it is sent in full or, if not sampled, as a summary (FightSampler).
     public void window(UUID id, long epochMs, double[] features, List<String> checks, double[] scores,
-                       double[] thresholds, int attacks, int events, int[] zones, boolean trusted) {
+                       double[] thresholds, int attacks, int events, int[] zones,
+                       dev.grimml.detect.features.PlayStyle.Result style, boolean trusted) {
         if (!settings.enabled()) {
             return;
         }
@@ -187,11 +191,12 @@ public final class Telemetry {
             byCheck.put(checks.get(i), scores[i]);
         }
         sampler.window(p, epochMs, trusted, flagged, byCheck, g -> windowLine(g, p, epochMs, features, checks, scores, attacks,
-                events, zones));
+                events, zones, style), sum -> sum.add(features, zones, dev.grimml.detect.features.Schema4Features.ZONES, style));
     }
 
     private static String windowLine(long g, String p, long epochMs, double[] features, List<String> checks,
-                                     double[] scores, int attacks, int events, int[] zones) {
+                                     double[] scores, int attacks, int events, int[] zones,
+                                     dev.grimml.detect.features.PlayStyle.Result style) {
         StringBuilder sb = new StringBuilder(features.length * 9 + 140);
         sb.append("{\"type\":\"window\",\"g\":").append(g).append(",\"p\":\"").append(p).append("\",\"t\":")
                 .append(epochMs / 1000).append(",\"a\":").append(attacks).append(",\"e\":").append(events)
@@ -218,7 +223,37 @@ public final class Telemetry {
             zoneField(sb, "z", zones, 0, grid);
             zoneField(sb, "hp", zones, grid, zones.length);
         }
+        if (style != null) {
+            styleFields(sb, style);
+        }
         return sb.append('}').toString();
+    }
+
+    // play style (PlayStyle, PvpLog): "x" sums and counts by name, histograms "ts" turn speed, "gl"/"gr" left/right
+    // click gaps, "hb" hotbar slots picked, "hl" the hotbar layout (PlayStyle.KINDS), "sens" [percent, fit]
+    private static void styleFields(StringBuilder sb, dev.grimml.detect.features.PlayStyle.Result st) {
+        if (!st.x.isEmpty()) {
+            sb.append(",\"x\":{");
+            boolean first = true;
+            for (var e : st.x.entrySet()) {
+                sb.append(first ? "" : ",").append('"').append(e.getKey()).append("\":");
+                number(sb, e.getValue());
+                first = false;
+            }
+            sb.append('}');
+        }
+        zoneField(sb, "ts", st.ts, 0, st.ts.length);
+        zoneField(sb, "gl", st.gl, 0, st.gl.length);
+        zoneField(sb, "gr", st.gr, 0, st.gr.length);
+        zoneField(sb, "hb", st.hb, 0, st.hb.length);
+        zoneField(sb, "hl", st.layout, 0, st.layout.length);
+        if (Double.isFinite(st.sens)) {
+            sb.append(",\"sens\":[");
+            number(sb, Math.round(st.sens * 10) / 10.0);
+            sb.append(',');
+            number(sb, Math.round(st.sensFit * 100) / 100.0);
+            sb.append(']');
+        }
     }
 
     private static void zoneField(StringBuilder sb, String name, int[] zones, int from, int to) {
@@ -363,6 +398,18 @@ public final class Telemetry {
     // sends now on the telemetry thread and says how it went (/grimml telemetry)
     public void sendNow(java.util.function.Consumer<String> done) {
         exec.execute(() -> done.accept(upload()));
+    }
+
+    /**
+     * Before a profile link: sends the player's fights the plugin still holds (open, or waiting out the hold) and
+     * everything already buffered, so the page shows them. Runs on the telemetry thread; done gets
+     * how many fights were waiting and how the upload went.
+     */
+    public void sendPlayerNow(UUID id, java.util.function.BiConsumer<Integer, String> done) {
+        exec.execute(() -> {
+            int fights = settings.enabled() ? sampler.flush(player(id), System.currentTimeMillis()) : 0;
+            done.accept(fights, buffered() > 0 ? upload() : "nothing to send");
+        });
     }
 
     public String lastResult() {
