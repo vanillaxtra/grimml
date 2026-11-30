@@ -1,10 +1,17 @@
 name: Release
 
-# Push a tag like v1.1.0 (matching <version> in the poms) to build the jars and publish a GitHub release.
-# The release notes are the matching section of CHANGELOG.md.
+# Push a tag like v1.3.0 (matching <version> in the poms) to build the jars and publish a GitHub release.
+# The release notes are the matching section of CHANGELOG.md. If the release was already made by hand on GitHub
+# (which also pushes the tag and starts this), the jars are added to it and its notes are kept.
+# To redo a tag's release with this workflow: Actions > Release > Run workflow, tag e.g. v1.3.0.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v1.3.0"
+        required: true
 
 permissions:
   contents: write
@@ -12,8 +19,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,8 +33,8 @@ jobs:
       - name: Check the tag matches the pom version
         run: |
           version=$(mvn -q -N -ntp help:evaluate -Dexpression=project.version -DforceStdout)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match pom version $version"; exit 1
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match pom version $version"; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: mvn -B -ntp clean package
@@ -39,5 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "GrimML $VERSION" --notes-file notes.md \
-            "detector/target/GrimML-$VERSION.jar" "recorder/target/grimmlrecorder-$VERSION.jar"
+          jars=("detector/target/GrimML-$VERSION.jar" "recorder/target/grimmlrecorder-$VERSION.jar")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # made by hand on GitHub: keep its title and notes, add (or replace) the jars built here
+            gh release upload "$TAG" "${jars[@]}" --clobber
+          else
+            gh release create "$TAG" --title "GrimML $VERSION" --notes-file notes.md "${jars[@]}"
+          fi
