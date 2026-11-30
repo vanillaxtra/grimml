@@ -7,7 +7,7 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-11-30
+## [1.3.0] - 2026-11-30
 
 **Update needed for models v11 and later.** The next Silent Aim model uses the new flick features, which 1.1.0 does
 not compute. A 1.1.0 server that downloads it refuses the whole model set and keeps running the models it already has
@@ -130,6 +130,6 @@ First public release.
 - The ML checks are in beta and have flagged legit players on servers unlike the training data (other clients,
   versions and play styles). Use their alerts to decide who to watch; keep punishments for them off.
 
-[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/vanillaxtra/grimml/compare/v1.1.0...v1.2.0
+[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/vanillaxtra/grimml/compare/v1.1.0...v1.3.0
 [1.1.0]: https://github.com/vanillaxtra/grimml/releases/tag/v1.1.0

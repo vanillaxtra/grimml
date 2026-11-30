@@ -35,7 +35,7 @@ One JSON object per line. `p` is the server's salted player hash, `t` is unix se
   it had of being sent: weight it by 1 / keep), `rand` (true = part of the unbiased random slice), `max` (highest score
   per check), and `label` + `by` (`staff` or `trusted`) + `kind` when labelled.
 - `window`: `g` (its fight), `p`, `t`, `a` (attack packets) and `e` (tracked events) in the window, `f` (features,
-  `null` = not computed), `s` (score per check). They follow their fight line. `a`/`e` are missing before 1.2.0.
+  `null` = not computed), `s` (score per check). They follow their fight line. `a`/`e` are missing before 1.3.0.
 - `ban`: `p`, `t`, `how` (`vanilla` = the server's ban list, `kick-message` = kicked with a message mentioning a ban,
   which is how ban plugins kick). Not proof of cheating. That player's waiting fights are sent with `"banned":true`.
 

@@ -87,7 +87,7 @@ def load(folder: Path = TELEMETRY_DIR) -> Telemetry:
     for i, (*_, f, header) in enumerate(rows):
         cols = [pos[n] for n in header[:len(f)]]
         X[i, cols] = np.array([np.nan if v is None else v for v in f[:len(cols)]], dtype=float)
-    # attack_count / event_count: sent since 1.2.0 telemetry with ban lines, NaN before
+    # attack_count / event_count: sent since 1.3.0 telemetry with ban lines, NaN before
     w = pd.DataFrame([r[:6] for r in rows], columns=["server", "g", "p", "t", "attack_count", "event_count"])
     w[["attack_count", "event_count"]] = w[["attack_count", "event_count"]].astype(float)
     fd = pd.DataFrame(fights, columns=["server", "g", "p", "keep", "band"]).drop_duplicates(["server", "g"])
