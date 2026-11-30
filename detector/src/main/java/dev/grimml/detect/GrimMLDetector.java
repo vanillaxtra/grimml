@@ -75,11 +75,6 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private ScheduledExecutorService updateExec;
     private dev.grimml.detect.update.ModelNotices modelNotices;
 
-    @SuppressWarnings("deprecation")
-    private static int nextEntityId() {
-        return Bukkit.getUnsafe().nextEntityId();
-    }
-
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -126,7 +121,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                     return t == null ? null : t.position();
                 },
                 GrimBridge::friendly,
-                GrimMLDetector::nextEntityId); // an atomic counter, safe off the main thread
+                () -> Bukkit.getUnsafe().nextEntityId()); // an atomic counter, safe off the main thread
         scanner = new Scanner(tracks, exempt, store::current, new Scanner.Sink() {
             @Override
             public void flag(UUID id, String check, String description, double confidence, String verbose,

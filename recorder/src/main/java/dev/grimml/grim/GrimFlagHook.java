@@ -117,7 +117,7 @@ public final class GrimFlagHook {
         }
     }
 
-    // main thread only grim getGrimUser takes a player
+    // main thread only
     public void seedPlayer(Player player) {
         if (api == null || player == null) {
             return;
