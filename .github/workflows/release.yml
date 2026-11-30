@@ -50,10 +50,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jars=("detector/target/GrimML-$VERSION.jar" "recorder/target/grimmlrecorder-$VERSION.jar")
+          # only the detector plugin is published; grimmlrecorder is built (and self-checked) but stays private
+          jar="detector/target/GrimML-$VERSION.jar"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # made by hand on GitHub: keep its title and notes, add (or replace) the jars built here
-            gh release upload "$TAG" "${jars[@]}" --clobber
+            # made by hand on GitHub: keep its title and notes, add (or replace) the jar built here
+            gh release upload "$TAG" "$jar" --clobber
           else
-            gh release create "$TAG" --title "GrimML $VERSION" --notes-file notes.md "${jars[@]}"
+            gh release create "$TAG" --title "GrimML $VERSION" --notes-file notes.md "$jar"
           fi

@@ -32,7 +32,6 @@ jobs:
           path: |
             detector/target/GrimML-*.jar
             !detector/target/original-*.jar
-            recorder/target/grimmlrecorder-*.jar
           if-no-files-found: error
 
   receiver:

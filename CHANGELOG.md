@@ -111,7 +111,7 @@ First public release.
 - `training/`: the `grimml-train` command (`train`, `loco`, `publish`, `parity`, `sessions`, `modules`), one module
   at a time, with labels and module settings in `training/config/`.
 - CI: every push builds both plugins, runs the Java self-checks (including Java/Python feature and score parity) and
-  the Python tests. Pushing a `v*` tag publishes a GitHub release with both jars.
+  the Python tests. Pushing a `v*` tag publishes a GitHub release with the GrimML jar.
 
 ### Changed
 
