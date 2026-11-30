@@ -56,6 +56,12 @@ public final class PlayerTrack {
     private int burst;
     private int lastResetTick = NONE;
     private int heldSlot;
+    // style-only right clicks (Window4.S_*), never in the model events
+    private final int[] sKind = new int[Window4.STYLE_CAP], sTick = new int[Window4.STYLE_CAP],
+            sClientTick = new int[Window4.STYLE_CAP];
+    private final long[] sNanos = new long[Window4.STYLE_CAP];
+    private int sWrite;
+    private int sCount;
     private final int[] crystalIds = new int[32];
     private int crystalWrite;
 
@@ -65,6 +71,7 @@ public final class PlayerTrack {
     public volatile long blockChangeNanos, lastHurtNanos, lastHitPacketNanos, lastAttackNanos;
     public volatile int lastTargetEntityId, lastAttackerEntityId, opponentEntityId, nearby;
     public volatile int[] hotbarCats = new int[9];   // set by the main thread
+    public volatile int[] layout = new int[9];       // wider item kinds per hotbar slot (PlayStyle.kind), main thread
     public volatile int offCat;
     public volatile Object grimUser;                 // the GrimUser, set by the main thread
     public volatile IntFunction<PlayerTrack> peers = id -> null;
@@ -217,8 +224,9 @@ public final class PlayerTrack {
         heldSlot = slot;
     }
 
-    public synchronized void useItem(int tick, boolean offHand) {
+    public synchronized void useItem(int tick, long nanos, boolean offHand) {
         packet(tick);
+        style(offHand ? Window4.S_USE_OFF : Window4.S_USE, tick, nanos);
         int c = offHand ? offCat : cat(hotbarCats, heldSlot);
         if (c == CAT_SHIELD) {
             live(L_BLOCKING, true);
@@ -241,6 +249,7 @@ public final class PlayerTrack {
 
     public synchronized void place(int tick, long nanos, int blockCategory) {
         packet(tick);
+        style(Window4.S_PLACE, tick, nanos);
         event(Window4.BLOCK_PLACE, tick, nanos, 0, 0, 0, 0, blockCategory);
     }
 
@@ -311,6 +320,16 @@ public final class PlayerTrack {
             }
         }
         return false;
+    }
+
+    private void style(int kind, int tick, long nanos) {
+        int i = sWrite;
+        sKind[i] = kind;
+        sTick[i] = tick;
+        sNanos[i] = nanos;
+        sClientTick[i] = clientTick;
+        sWrite = (i + 1) % sKind.length;
+        sCount = Math.min(sCount + 1, sKind.length);
     }
 
     // adds an event to the ring
@@ -446,6 +465,20 @@ public final class PlayerTrack {
                 w4.eClientTick[j] = eClientTick[i];
             }
         }
+        w4.sm = 0;
+        int sStart = (sWrite - sCount + sKind.length) % sKind.length;
+        for (int k = 0; k < sCount; k++) {
+            int i = (sStart + k) % sKind.length;
+            if (sNanos[i] < fromNanos || sNanos[i] > toNanos) {
+                continue;
+            }
+            int j = w4.sm++;
+            w4.sKind[j] = sKind[i];
+            w4.sTick[j] = sTick[i];
+            w4.sNanos[j] = sNanos[i];
+            w4.sClientTick[j] = sClientTick[i];
+        }
+        System.arraycopy(layout, 0, w4.layout, 0, 9);
     }
 
     // the window for the 13 core features, reused every scan

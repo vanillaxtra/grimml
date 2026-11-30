@@ -81,7 +81,7 @@ public final class PacketTap extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             t.heldChange(now, nanos, new WrapperPlayClientHeldItemChange(event).getSlot());
         } else if (type == PacketType.Play.Client.USE_ITEM) {
-            t.useItem(now, new WrapperPlayClientUseItem(event).getHand() == InteractionHand.OFF_HAND);
+            t.useItem(now, nanos, new WrapperPlayClientUseItem(event).getHand() == InteractionHand.OFF_HAND);
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             var a = new WrapperPlayClientPlayerDigging(event).getAction();
             String n = a == null ? "" : a.name();

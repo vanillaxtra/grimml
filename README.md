@@ -144,6 +144,8 @@ punishments:
 | `/grimml reload` | `grimml.admin` | Reload `config.yml` |
 | `/grimml telemetry` | `grimml.admin` | Telemetry status, and send what is waiting now |
 | `/grimml label <player> cheat\|legit [kind]` | `grimml.label` | Tell telemetry what a player is, for training |
+| `/grimml web <player>` | `grimml.web` | One-time link to that player's profile page (for screensharers) |
+| `/grimml web` | `grimml.web.server` | One-time link to every player's profile on this server |
 
 **Alias:** `/gml`
 
@@ -163,6 +165,8 @@ punishments:
 | `grimml.admin` | OP | Status, reload, update |
 | `grimml.bypass` | false | Never scanned by any check |
 | `grimml.label` | OP | Use `/grimml label` |
+| `grimml.web` | OP | Use `/grimml web <player>` (one player's profile page) |
+| `grimml.web.server` | OP | Use `/grimml web` (every player's profile page on this server) |
 | `grimml.telemetry.trusted` | false | Telemetry sends this player's fights labelled legit (staff, known clean players) |
 | `grimml.bypass.telemetry` | false | Never included in telemetry uploads |
 | `grimml.bypass.<check>` | false | Never flagged by one check (`mlkillaura`, `mlaimassist`, `mltriggerbot`, `mlsilentaim`, `aimgrid`, `lungerate`, `lungehold`, `swaporder`, `axehold`, `stunrepeat`, `slamrepeat`, `webrepeat`) |
@@ -234,7 +238,23 @@ fights an hour.
   `plugins/GrimML/telemetry/` (delete that folder for a new one).
 - At most 48 MB waits in memory (oldest dropped). If the receiver is down or full, uploads wait and retry.
 - `/grimml telemetry` shows what is waiting and sends it now. `grimml.bypass.telemetry` leaves a player out.
-- Running your own receiver: [tools/receiver/README.md](tools/receiver/README.md).
+- Running your own receiver: [receiver/README.md](receiver/README.md).
+
+### Player profiles (`/grimml web`)
+
+With telemetry on, staff can open a profile page per player, built from what the server sent: share of flagged
+fight windows over 30 days, each check's average peak score against the other players **on the same server**, alerts,
+staff labels, bans and recent fights.
+
+- There is no login and no URL to guess. `/grimml web <player>` gives a **one-time link** (click to open, or copy it
+  to send to a screensharer). It works once, within 10 minutes, and keeps whoever opened it signed in for 2 hours on
+  that browser. `/grimml web` (`grimml.web.server`) opens the list of every player on your server.
+- Links are signed with a key only your server has (`plugins/GrimML/telemetry/web-key`, sent to the receiver once).
+  A link can only ever show your server's players, and a player link only that one player.
+- Names still never reach the receiver: they ride in the link's `#` part, which browsers don't send, and the page
+  checks them against a hash in the signed link ("name signed by the server").
+- A score is a model's output, not proof, and "quiet" only means nothing was flagged in the fights that were sent.
+  Profiles update after each upload, so they can lag by `upload-every-minutes`.
 
 ---
 

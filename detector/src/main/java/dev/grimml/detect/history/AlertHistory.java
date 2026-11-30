@@ -220,6 +220,49 @@ public final class AlertHistory {
         return new Result(out, total, name);
     }
 
+    /**
+     * The players in the last `days` days of history (from the files, so it survives restarts), most recent first,
+     * at most max, each with the newest name they used. The answer comes on the history thread.
+     */
+    public void players(int days, int max, long nowMs, Consumer<java.util.LinkedHashMap<UUID, String>> done) {
+        io.execute(() -> done.accept(playersNow(days, max, nowMs)));
+    }
+
+    java.util.LinkedHashMap<UUID, String> playersNow(int days, int max, long nowMs) {
+        long since = nowMs - days * 86_400_000L;
+        List<Path> files = dayFiles();
+        files.sort(Collections.reverseOrder()); // newest day first
+        java.util.LinkedHashMap<UUID, String> out = new java.util.LinkedHashMap<>();
+        for (Path f : files) {
+            LocalDate d = dayOf(f);
+            if (out.size() >= max) {
+                break;
+            }
+            if (d == null || d.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() < since) {
+                continue;
+            }
+            List<Entry> day = new ArrayList<>();
+            try (BufferedReader r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    Entry e = Entry.fromJson(line);
+                    if (e != null && e.ms() >= since) {
+                        day.add(e);
+                    }
+                }
+            } catch (IOException ex) {
+                log.warning("could not read alert history " + f.getFileName() + ": " + ex.getMessage());
+            }
+            Collections.reverse(day); // a file is oldest first
+            for (Entry e : day) {
+                if (out.size() < max) {
+                    out.putIfAbsent(e.uuid(), e.name());
+                }
+            }
+        }
+        return out;
+    }
+
     private List<Path> dayFiles() {
         List<Path> out = new ArrayList<>();
         if (!Files.isDirectory(dir)) {

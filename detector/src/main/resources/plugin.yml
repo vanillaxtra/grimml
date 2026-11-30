@@ -12,7 +12,7 @@ commands:
   grimml:
     description: GrimML alerts, status, reload and model update
     aliases: [gml]
-    usage: /<command> [alerts|overlay|history|label|status|reload|update|telemetry]
+    usage: /<command> [alerts|overlay|history|label|web|status|reload|update|telemetry]
 permissions:
   grimml.*:
     description: Everything below except bypass
@@ -24,6 +24,8 @@ permissions:
       grimml.overlay: true
       grimml.history: true
       grimml.label: true
+      grimml.web: true
+      grimml.web.server: true
       grimml.notify: true
       grimml.update.notify: true
   grimml.admin:
@@ -104,6 +106,12 @@ permissions:
     default: false
   grimml.label:
     description: /grimml label, tell telemetry a player is a cheater or legit
+    default: op
+  grimml.web:
+    description: /grimml web <player>, a one-time link to one player's profile page (give this to screensharers)
+    default: op
+  grimml.web.server:
+    description: /grimml web, a one-time link to the profile pages of every player on this server
     default: op
   grimml.telemetry.trusted:
     description: Telemetry sends this player's fights labelled legit (staff, known clean players)

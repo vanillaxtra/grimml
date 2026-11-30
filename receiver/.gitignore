@@ -1,0 +1,5 @@
+# uploads, profiles, web keys and access logs: other players' data and server secrets
+telemetry-data/
+# admin panel IPs and token
+admin.json
+node_modules/

@@ -35,6 +35,20 @@ jobs:
             recorder/target/grimmlrecorder-*.jar
           if-no-files-found: error
 
+  receiver:
+    name: Receiver (Node)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: receiver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # no dependencies: starts the receiver on a temp folder and checks uploads, profiles, links and the admin panel
+      - run: npm test
+
   training:
     name: Training (Python)
     runs-on: ubuntu-latest

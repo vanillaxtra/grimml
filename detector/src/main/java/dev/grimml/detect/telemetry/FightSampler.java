@@ -26,6 +26,7 @@ import java.util.function.LongFunction;
  * Each kept fight is sent as one "fight" line (band, keep = the chance it had of being kept, rand, label) followed by its
  * window lines, which carry the same "g". Training weights a fight by 1 / keep to get the real mix back.
  * A player has at most perPlayerHour kept fights per hour (labelled fights do not count), so one player can't fill the data.
+ * Making a profile link sends that player's waiting fights at once, all of them ("view": true, keep 1): see flush.
  */
 final class FightSampler {
 
@@ -66,6 +67,7 @@ final class FightSampler {
         long bytes;
         final List<String> lines = new ArrayList<>();
         final Map<String, Double> max = new LinkedHashMap<>();
+        FightSum sum;
 
         Fight(long g, String p, long start) {
             this.g = g;
@@ -93,12 +95,20 @@ final class FightSampler {
     private final long[] seen = new long[3];
     private final long[] sent = new long[3];
     private long capped;
+    private long summed;
+    private final java.util.function.Supplier<FightSum> newSum; // null: fights not kept are not summed
 
     FightSampler(Sampling s, Consumer<List<String>> out, Random rnd, long firstG) {
+        this(s, out, rnd, firstG, null);
+    }
+
+    FightSampler(Sampling s, Consumer<List<String>> out, Random rnd, long firstG,
+                 java.util.function.Supplier<FightSum> newSum) {
         this.s = s;
         this.out = out;
         this.rnd = rnd;
         this.nextG = firstG;
+        this.newSum = newSum;
     }
 
     synchronized void settings(Sampling s) {
@@ -114,6 +124,12 @@ final class FightSampler {
     // one scored window; line builds the window line for the fight's g
     synchronized void window(String p, long nowMs, boolean trusted, boolean flagged, Map<String, Double> scores,
                              LongFunction<String> line) {
+        window(p, nowMs, trusted, flagged, scores, line, null);
+    }
+
+    // add puts the window into its fight's sum (for the profile pages when the fight is not sent in full)
+    synchronized void window(String p, long nowMs, boolean trusted, boolean flagged, Map<String, Double> scores,
+                             LongFunction<String> line, Consumer<FightSum> add) {
         Fight f = open.get(p);
         if (f != null && (nowMs - f.last > s.gapMs() || f.windows >= MAX_FIGHT_WINDOWS)) {
             close(f, nowMs);
@@ -139,6 +155,12 @@ final class FightSampler {
             if (!Double.isNaN(e.getValue())) {
                 f.max.merge(e.getKey(), e.getValue(), Math::max);
             }
+        }
+        if (add != null && newSum != null) {
+            if (f.sum == null) {
+                f.sum = newSum.get();
+            }
+            add.accept(f.sum);
         }
         String l = line.apply(f.g);
         f.lines.add(l);
@@ -201,6 +223,49 @@ final class FightSampler {
         return n;
     }
 
+    /**
+     * Someone is about to open this player's profile page: their open and waiting fights are sent now instead of after
+     * the hold, all of them ("view": true, keep 1, so the receiver weights each once; no per-player cap). A fight still
+     * going on ends here and the next window starts a new one. Returns how many fights were sent.
+     */
+    synchronized int flush(String p, long nowMs) {
+        List<Fight> mine = new ArrayList<>();
+        Fight o = open.remove(p);
+        if (o != null) {
+            o.ended = nowMs;
+            mine.add(o);
+        }
+        for (Iterator<Fight> it = held.iterator(); it.hasNext(); ) {
+            Fight h = it.next();
+            if (h.p.equals(p)) {
+                it.remove();
+                mine.add(h);
+            }
+        }
+        mine.sort((a, b) -> Long.compare(a.start, b.start));
+        List<String> lines = new ArrayList<>();
+        for (Fight f : mine) {
+            heldBytes -= f.bytes;
+            int band = band(f);
+            seen[band]++;
+            sent[band]++;
+            if (f.label == null && f.trusted) {
+                f.label = "legit";
+                f.by = "trusted";
+            }
+            lines.add(fightLine(f, band, 1.0, false, true));
+            lines.addAll(f.lines);
+        }
+        if (!lines.isEmpty()) {
+            out.accept(lines);
+        }
+        return mine.size();
+    }
+
+    private int band(Fight f) {
+        return f.alerted ? 0 : (f.flagged > 0 && f.flagged >= s.unsureShare() * f.windows ? 1 : 2);
+    }
+
     private static void apply(Fight f, Label l) {
         f.label = l.label();
         f.kind = l.kind();
@@ -239,7 +304,7 @@ final class FightSampler {
 
     private void decide(Fight f, long nowMs) {
         heldBytes -= f.bytes;
-        int band = f.alerted ? 0 : (f.flagged > 0 && f.flagged >= s.unsureShare() * f.windows ? 1 : 2);
+        int band = band(f);
         seen[band]++;
         highSeen *= 0.999;
         lowSeen *= 0.999;
@@ -259,11 +324,13 @@ final class FightSampler {
         boolean rand = rnd.nextDouble() < r;
         boolean take = rand || rnd.nextDouble() < p;
         if (!take) {
+            summarise(f, band, keep);
             return;
         }
         ArrayDeque<Long> q = kept.computeIfAbsent(f.p, k -> new ArrayDeque<>());
         if (!"staff".equals(f.by) && !f.banned && q.size() >= s.perPlayerHour()) {
             capped++;
+            summarise(f, band, keep);
             return;
         }
         if (!"staff".equals(f.by)) {
@@ -271,14 +338,28 @@ final class FightSampler {
         }
         sent[band]++;
         List<String> lines = new ArrayList<>(f.lines.size() + 1);
-        lines.add(fightLine(f, band, keep, rand));
+        lines.add(fightLine(f, band, keep, rand, false));
         lines.addAll(f.lines);
         out.accept(lines);
     }
 
-    private static String fightLine(Fight f, int band, double keep, boolean rand) {
+    // a fight not sent in full still reaches the profile pages: one "fsum" line, its windows added together
+    private void summarise(Fight f, int band, double keep) {
+        if (f.sum == null) {
+            return;
+        }
+        summed++;
+        out.accept(List.of(f.sum.line(fightFields(f, band, keep, false, false))));
+    }
+
+    private static String fightLine(Fight f, int band, double keep, boolean rand, boolean view) {
+        return "{\"type\":\"fight\"," + fightFields(f, band, keep, rand, view) + "}";
+    }
+
+    // every fight line says "all": this plugin reports every fight (in full or as an fsum), so profiles count each once
+    private static String fightFields(Fight f, int band, double keep, boolean rand, boolean view) {
         StringBuilder sb = new StringBuilder(256);
-        sb.append("{\"type\":\"fight\",\"g\":").append(f.g).append(",\"p\":\"").append(f.p).append("\",\"t\":")
+        sb.append("\"g\":").append(f.g).append(",\"p\":\"").append(f.p).append("\",\"t\":")
                 .append(f.start / 1000).append(",\"end\":").append(f.last / 1000).append(",\"windows\":").append(f.windows)
                 .append(",\"flagged\":").append(f.flagged).append(",\"band\":\"")
                 .append(band == 0 ? "high" : band == 1 ? "unsure" : "low").append("\",\"keep\":");
@@ -290,7 +371,10 @@ final class FightSampler {
             Telemetry.number(sb, e.getValue());
             first = false;
         }
-        sb.append('}');
+        sb.append("},\"all\":true");
+        if (view) {
+            sb.append(",\"view\":true");
+        }
         if (f.banned) {
             sb.append(",\"banned\":true");
         }
@@ -300,12 +384,12 @@ final class FightSampler {
                 sb.append(",\"kind\":\"").append(f.kind).append('"');
             }
         }
-        return sb.append('}').toString();
+        return sb.toString();
     }
 
     synchronized String summary() {
         return "fights high " + sent[0] + "/" + seen[0] + ", unsure " + sent[1] + "/" + seen[1] + ", low " + sent[2] + "/"
-                + seen[2] + " sent" + (capped > 0 ? ", " + capped + " over the per-player cap" : "")
+                + seen[2] + " sent" + (summed > 0 ? ", " + summed + " more as summaries" : "") + (capped > 0 ? ", " + capped + " over the per-player cap" : "")
                 + ", " + (open.size() + held.size()) + " waiting";
     }
 }

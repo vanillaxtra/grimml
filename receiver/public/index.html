@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>GrimML · Player profile</title>
+<link rel="stylesheet" href="/grimml/v1/web/app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><img src="/grimml/v1/web/logo.png" alt="" width="30" height="30">GrimML <span class="dim">player profiles</span></div>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="who" id="who"></div>
+</header>
+
+<div id="gate" class="gate" hidden>
+  <div class="gate-card">
+    <h1 id="gate-title">Open a link from in game</h1>
+    <p id="gate-msg">Profiles open only from a one-time link a staff member makes on the server:</p>
+    <ul class="gate-list">
+      <li><code>/grimml web &lt;player&gt;</code> one player (for screensharers)</li>
+      <li><code>/grimml web</code> every player on that server (for server staff)</li>
+    </ul>
+    <p class="dim">Each link works once, for 10 minutes, then keeps you signed in on this browser for 2 hours.</p>
+  </div>
+</div>
+
+<div id="app" class="layout" hidden>
+  <aside id="side" class="side" hidden>
+    <div class="side-head"><span>Players</span><span id="side-count" class="dim"></span></div>
+    <input id="search" class="search" type="search" placeholder="Search name or id" autocomplete="off">
+    <div class="qwrap"><ol id="queue" class="queue"></ol></div>
+  </aside>
+  <main id="main" class="main">
+    <div class="empty dim" id="placeholder">Pick a player.</div>
+  </main>
+</div>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/grimml/v1/web/app.js"></script>
+</body>
+</html>

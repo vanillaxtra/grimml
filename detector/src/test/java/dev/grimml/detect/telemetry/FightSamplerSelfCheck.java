@@ -123,6 +123,42 @@ public final class FightSamplerSelfCheck {
         h.tick(t + MIN);
         h.tick(t + 10 * MIN);
         check(lines(out, "fight").size() == 2, "long fight split: " + lines(out, "fight").size());
+        // fights that are not kept still reach the profiles as one "fsum" line (training skips those)
+        out.clear();
+        FightSampler u = new FightSampler(new FightSampler.Sampling(0.25, 0.0, 0.0, 6, 0, 10_000L), out::addAll,
+                new Random(5), 1, () -> new FightSum(0, 1));
+        long tu = t + 60 * MIN;
+        for (int i = 0; i < 3; i++) {
+            long at = tu;
+            u.window("quiet", tu, false, false, Map.of("MLKillAura", 0.1), gid -> "{\"type\":\"window\",\"g\":" + gid + "}",
+                    sum -> sum.add(new double[]{2, 12.4, Double.NaN}, new int[]{0, 3, 0, 15, 140}, 3, null));
+            tu += 2_000L;
+        }
+        u.tick(tu + MIN);
+        List<String> sums = lines(out, "fsum");
+        check(lines(out, "fight").isEmpty() && lines(out, "window").isEmpty() && sums.size() == 1, "one summary only: " + out);
+        String fs = sums.get(0);
+        check(fs.contains("\"p\":\"quiet\"") && fs.contains("\"n\":3") && fs.contains("\"fs\":[6,37.2,0]")
+                && fs.contains("\"fn\":[3,3,0]") && fs.contains("\"all\":true") && fs.contains("\"band\":\"low\""), "summary sums: " + fs);
+        check(fs.contains("\"rh\":[0,0,3,") && fs.contains("\"z\":[0,9,0]") && fs.contains("\"hp\":[15,140,15,140,15,140]"),
+                "summary histograms, grid and hits: " + fs);
+        check(u.summary().contains("1 more as summaries"), "summary count: " + u.summary());
+
+        // making a profile link sends the player's open and waiting fights in full at once
+        out.clear();
+        FightSampler v = new FightSampler(new FightSampler.Sampling(0.25, 0.0, 0.0, 6, 5, 10_000L), out::addAll,
+                new Random(6), 1, () -> new FightSum(-1, -1));
+        long tv = tu + 60 * MIN;
+        tv = fight(v, "watched", tv, 3, 0, false);   // waiting out the hold
+        v.window("watched", tv, false, false, Map.of("MLKillAura", 0.1), gid -> "{\"type\":\"window\",\"g\":" + gid + "}"); // still open
+        fight(v, "other", tv, 2, 0, false);
+        check(v.flush("watched", tv + 1_000L) == 2, "two fights flushed");
+        List<String> vf = lines(out, "fight");
+        check(vf.size() == 2 && vf.stream().allMatch(l -> l.contains("\"p\":\"watched\"") && l.contains("\"keep\":1,")
+                && l.contains("\"view\":true")) && lines(out, "window").size() == 4, "flushed in full: " + out);
+        out.clear();
+        v.tick(tv + 20 * MIN);
+        check(out.stream().noneMatch(l -> l.contains("\"p\":\"watched\"")), "flushed fights are not sent again: " + out);
         System.out.println("fight sampler: all checks passed");
     }
 

@@ -7,7 +7,7 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
-## [1.2.0] - unreleased
+## [1.2.0] - 2026-11-30
 
 **Update needed for models v11 and later.** The next Silent Aim model uses the new flick features, which 1.1.0 does
 not compute. A 1.1.0 server that downloads it refuses the whole model set and keeps running the models it already has
@@ -15,6 +15,30 @@ not compute. A 1.1.0 server that downloads it refuses the whole model set and ke
 
 ### Added
 
+- **Player profile pages** (`/grimml web [player]`, `grimml.web` / `grimml.web.server`): a one-time link (10 minutes,
+  single use, 2-hour session) to a player's profile on the receiver, built from telemetry: flagged-window share over
+  30 days weighted by each fight's `keep`, per-check scores against the server's other players, alerts, labels, bans
+  and recent fights. `[Copy]` hands the link to a screensharer. Links are signed with a new per-server
+  `telemetry/web-key`, registered with the receiver once; names stay in the link's `#fragment` and never reach it.
+- **Receiver admin panel: player lookup.** Find a player on any server by id, or open a whole server, in the same
+  profile view (marked "Admin view"). `/grimml web <player>` now also shows the player's id, click to copy.
+- **Profile page: aim and play-style stats.** A player figure with every hit at its exact spot (head / body / legs,
+  left / centre / right, average sideways offset), crosshair-to-hit times, a play-style row (consistency, hits on target,
+  aim error, CPS, click rhythm, w-tap, ...) against the server's players, and charts over time with hover. Fight
+  windows in telemetry now carry `"z"` (a 10 x 20 aim grid over the opponent) and `"hp"` (exact hit positions in cm);
+  not model inputs. The page has a new look with the GrimML logo. Profiles rebuild once on the first receiver start.
+- **Every fight on the profile pages, for good.** Fights the sampler does not send in full now still go to the
+  receiver as one small summary line (`fsum`), so profiles cover every fight, not a sample; training data is unchanged.
+  Profile days are no longer dropped after 120 days (`PROFILE_KEEP_DAYS` caps them if wanted) and the page has an
+  *All time* view. `/grimml web <player>` first sends the fights the plugin is still holding for that player, so the
+  page shows the last few minutes too. Profiles rebuild once (format 5).
+- **Play-style profiling.** Fight windows now also carry play-style numbers (not model inputs): flick overshoot,
+  aim jitter and micro-corrections, target switch time, pre-aim, strafe rhythm and circling direction, fighting and hit
+  distance, jump-reset and w-tap timing, left/right click-gap histograms, hotbar slots and layout, number keys vs scroll,
+  a turn-speed histogram and a mouse sensitivity estimate from the turn step. A new fight log adds combos, hits per
+  kill, first-hit wins, damage dealt vs taken, kills / deaths, re-totem time (off hand), and pearl and gapple timing.
+  The profile page shows them grouped, with sensitivity, turn speed, click gap and hotbar cards, and snap turns, flick
+  snaps, shield → axe and combo per fight. Profiles rebuild once (format 4).
 - **Staff overlay** (`/grimml overlay`, `grimml.overlay`): a hologram riding on flagged players' heads, seen only by
   staff who turned it on. One line per check: red for alerts in the last `overlay.keep-minutes` (confidence and
   flagged/total fight windows, or `x<count>` for rule checks), yellow for a fight in progress with flagged windows.
@@ -38,7 +62,7 @@ not compute. A 1.1.0 server that downloads it refuses the whole model set and ke
   (`grimml.label`) and `grimml.telemetry.trusted` add labels for training. Each window also carries its attack and
   event counts, and a ban (the server's ban list, or a kick whose message mentions a ban) is sent as a `ban` line with
   the player's waiting fights kept; the kick message itself is never sent.
-  Receiver in `tools/receiver` (Node, no dependencies, stops at 8 GiB). `config-version` is now 4.
+  Receiver in `receiver/` (Node, no dependencies, stops at 8 GiB). `config-version` is now 4.
 - **Flick features** (`flick_one_tick_frac`, `flick_return_frac`, `flick_snap_frac`) for the ML checks: for every hit,
   how the view turned over the 3 client ticks before and after it. Silent aim, snap kill auras and knockback
   displacement turn onto the target on the hit tick and straight back; a real flick builds up over several ticks and
@@ -46,6 +70,11 @@ not compute. A 1.1.0 server that downloads it refuses the whole model set and ke
 
 ### Changed
 
+- Hit dots on the profile page no longer count each hit up to four times: telemetry windows overlap, so each window now
+  sends only hits newer than the previous window.
+- The telemetry receiver now lives in `receiver/` (was `tools/receiver`, untracked): `receiver.js` and `run-both.js` at
+  the top, modules in `lib/`, the profile page in `public/`, `npm test` for end-to-end checks. Its per-IP upload limit
+  now trusts `CF-Connecting-IP` only from Cloudflare's ranges, like the admin panel already did.
 - **Kill Aura model (models v12)** now uses the aim, grid, trigger, click and flick features. On real servers it
   flags 4% of players instead of 20%; it alerts at 37% of a fight's windows (was 28%).
 - **AimGrid no longer flags non-linear mice** (Enhance pointer precision, Raw Accel, custom curves): each player's

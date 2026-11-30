@@ -232,6 +232,80 @@ public final class Schema4Features {
         }
     }
 
+    // ---------------------------------------------------------------- aim zones (telemetry only, not a model input)
+
+    public static final int ZONE_COLS = 10, ZONE_ROWS = 20, ZONES = ZONE_COLS * ZONE_ROWS + 1; // last bin: off the hitbox
+    private static final double ZONE_W = 0.09, ZONE_MAX_DIST = 6.0;
+
+    /**
+     * Where the crosshair sat on the opponent. Positions are on a plane through the opponent facing the attacker:
+     * x sideways (positive = right as the attacker sees it; the opponent's own left/right isn't known), y height above
+     * the opponent's feet.
+     *
+     * out[0..ZONES): every tick with an opponent within 6 blocks in front, counted on a 10 x 20 grid (0.9 m wide,
+     *   1.8 m tall, 9 cm cells, index = row * ZONE_COLS + col, row 0 at the feet, col 0 on the left), the last bin
+     *   for "off that area".
+     * out[ZONES..): every hit on a player as its exact position, x and y in whole centimetres, in pairs (x within
+     *   +-150, y within -50..250; hits further out are left out).
+     */
+    public static int[] aimZones(Window4 w) {
+        return aimZones(w, Integer.MIN_VALUE);
+    }
+
+    // only ticks after fromTick, up to the window's last frame (windows overlap; see PlayStyle)
+    public static int[] aimZones(Window4 w, int fromTick) {
+        int toTick = w.n > 0 ? w.tick[w.n - 1] : Integer.MIN_VALUE;
+        Schema4Features f = new Schema4Features();
+        f.w = w;
+        int[] grid = new int[ZONES];
+        double[] p = new double[2];
+        for (int i = 0; i < w.n; i++) {
+            if (w.tick[i] > fromTick && w.tick[i] <= toTick && f.crosshairAt(i, p)) {
+                int col = (int) Math.floor((p[0] + ZONE_COLS * ZONE_W / 2) / ZONE_W);
+                int row = (int) Math.floor(p[1] / ZONE_W);
+                grid[col < 0 || col >= ZONE_COLS || row < 0 || row >= ZONE_ROWS ? ZONES - 1 : row * ZONE_COLS + col]++;
+            }
+        }
+        int[] hits = new int[2 * w.m];
+        int h = 0;
+        for (int e = 0; e < w.m; e++) {
+            if (f.isPlayerAttack(e) && w.eTick[e] > fromTick && w.eTick[e] <= toTick) {
+                int k = f.frameIndexAt(w.eTick[e]);
+                if (k >= 0 && f.crosshairAt(k, p)) {
+                    int x = (int) Math.round(p[0] * 100);
+                    int y = (int) Math.round(p[1] * 100);
+                    if (Math.abs(x) <= 150 && y >= -50 && y <= 250) {
+                        hits[h++] = x;
+                        hits[h++] = y;
+                    }
+                }
+            }
+        }
+        int[] out = Arrays.copyOf(grid, ZONES + h);
+        System.arraycopy(hits, 0, out, ZONES, h);
+        return out;
+    }
+
+    // where the look ray at frame i crosses the opponent's distance: out[0] sideways, out[1] height above their feet
+    // (metres); false when there is no opponent within 6 blocks in front
+    private boolean crosshairAt(int i, double[] out) {
+        if (!w.hasOpp[i] || !w.hasRot[i]) {
+            return false;
+        }
+        double dx = w.oppDx[i] / 1000.0;
+        double dz = w.oppDz[i] / 1000.0;
+        double horiz = Math.hypot(dx, dz);
+        double errYaw = wrap((double) w.yawExact[i] - Math.toDegrees(Math.atan2(-dx, dz)));
+        if (horiz > ZONE_MAX_DIST || horiz < 0.3 || Math.abs(errYaw) > 60) {
+            return false;
+        }
+        double eye = (w.flags[i] & Window4.F_SNEAK) != 0 ? EYE_SNEAK : EYE;
+        out[0] = horiz * Math.tan(Math.toRadians(errYaw));
+        double along = horiz / Math.cos(Math.toRadians(errYaw));
+        out[1] = eye - w.oppDy[i] / 1000.0 + along * Math.tan(Math.toRadians(-w.pitchExact[i]));
+        return true;
+    }
+
     // Aim error per frame for the AimGrid check.
     public static void aimErrors(Window4 w, boolean[] has, double[] err) {
         Schema4Features f = new Schema4Features();
