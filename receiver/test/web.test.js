@@ -196,7 +196,8 @@ test('profile pages: links, sessions and scoping', async (t) => {
 
     // a link made by the Java plugin code works here
     const classes = path.join(__dirname, '..', '..', 'detector', 'target');
-    if (fs.existsSync(path.join(classes, 'test-classes', 'dev', 'grimml', 'detect', 'telemetry', 'WebLinkSelfCheck.class'))) {
+    const javaLink = fs.existsSync(path.join(classes, 'test-classes', 'dev', 'grimml', 'detect', 'telemetry', 'WebLinkSelfCheck.class'));
+    if (javaLink) {
       const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'grimml-jt-'));
       const S2 = crypto.randomBytes(16).toString('hex');
       const K2 = crypto.randomBytes(32).toString('hex');
@@ -215,8 +216,13 @@ test('profile pages: links, sessions and scoping', async (t) => {
       t.diagnostic('skipped the Java link check (build detector first: mvn test in detector/)');
     }
 
-    const audit = fs.readFileSync(path.join(dir, 'web-access.jsonl'), 'utf8').trim().split('\n');
-    check(audit.length >= 4 && !audit.join('').includes('Steve'), 'every session audited, no names in the log');
+    // one line per session: player link, server link, admin open, and the Java-made link when the detector is built
+    // (a clean checkout, like CI, has no detector/target). The receiver appends without waiting, so give it a moment.
+    const sessions = javaLink ? 4 : 3;
+    const readAudit = () => fs.readFileSync(path.join(dir, 'web-access.jsonl'), 'utf8').trim().split('\n');
+    for (let i = 0; i < 20 && readAudit().length < sessions; i++) await new Promise((r) => setTimeout(r, 50));
+    const audit = readAudit();
+    check(audit.length >= sessions && !audit.join('').includes('Steve'), 'every session audited, no names in the log');
     check(audit.some((l) => JSON.parse(l).by === 'admin'), 'admin sessions audited as admin');
   } finally {
     child.kill();
