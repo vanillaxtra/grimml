@@ -34,6 +34,7 @@ function claims(extra) {
   return { v: 1, s: S, r: 'player', p: A, nh: sha16('steve'), iat: now, exp: now + 600, n: crypto.randomBytes(18).toString('base64url'), ...extra };
 }
 const check = (ok, what) => assert.ok(ok, what);
+const zone = (i, n) => { const a = new Array(201).fill(0); a[i] = n; return a; };
 async function req(p, { method = 'GET', body, cookie, headers = {} } = {}) {
   const r = await fetch(BASE + p, { method, body, headers: { ...headers, ...(cookie ? { Cookie: cookie } : {}) } });
   const text = await r.text();
@@ -73,14 +74,16 @@ test('profile pages: links, sessions and scoping', async (t) => {
     // upload: A has one alerted fight (all sent) and one quiet fight sent with keep 0.5; B one quiet fight
     const now = Math.floor(Date.now() / 1000);
     const lines = [
-      { type: 'header', schema: 5, plugin: 'test', mc: '1.21', models: 12, features: ['x'], lines: 6 },
+      { type: 'header', schema: 5, plugin: 'test', mc: '1.21', models: 12, features: ['trig_entry_to_click_ticks_mean', 'cps', 'x'], lines: 6 },
       { type: 'fight', g: 1, p: A, t: now - 3600, end: now - 3500, windows: 10, flagged: 5, band: 'high', keep: 1, rand: false, max: { MLKillAura: 0.9 } },
-      { type: 'window', g: 1, p: A, t: now - 3600, a: 3, e: 9, f: [1], s: { MLKillAura: 0.9 } },
+      { type: 'window', g: 1, p: A, t: now - 3600, a: 3, e: 9, f: [3, 12.4, 1], s: { MLKillAura: 0.9 }, z: zone(115, 6), hp: [-12, 140, 20, 95] },
+      { type: 'window', g: 2, p: A, t: now - 1800, a: 3, e: 9, f: [1, null, 1], s: { MLKillAura: 0.1 }, z: zone(200, 2) },
       { type: 'alert', p: A, t: now - 3550, check: 'MLKillAura', conf: 87, flagged: 5, windows: 10 },
       { type: 'fight', g: 2, p: A, t: now - 1800, end: now - 1700, windows: 10, flagged: 0, band: 'low', keep: 0.5, rand: false, max: { MLKillAura: 0.1 } },
       { type: 'label', p: A, t: now - 1000, label: 'cheat', kind: 'killaura' },
       { type: 'fight', g: 3, p: B, t: now - 900, end: now - 850, windows: 8, flagged: 0, band: 'low', keep: 1, rand: true, max: { MLKillAura: 0.05 } },
     ];
+    // window 1 (keep 1): 150 ms, 12.4 CPS; window 2 (keep 0.5, so weight 2): 50 ms -> mean (150 + 2 * 50) / 3
     const gz = zlib.gzipSync(lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     const up = await fetch(BASE + '/upload', { method: 'POST', body: gz, headers: { 'X-GrimML-Server': S, 'Content-Type': 'application/gzip' } });
     check(up.status === 201, 'upload stored');
@@ -118,6 +121,12 @@ test('profile pages: links, sessions and scoping', async (t) => {
     check(Math.abs(sm.share30 - 5 / 30) < 1e-3, `flagged share weighted by 1/keep (${sm.share30})`);
     check(sm.status === 'cheat' && sm.alerts30 === 1 && pa.json.fights === 2, `status ${sm.status}, alerts ${sm.alerts30}, fights ${pa.json.fights}`);
     check(pa.json.cohort.checks.MLKillAura && pa.json.cohort.players === 2, 'cohort numbers present');
+    const play = pa.json.play;
+    check(Math.abs(play.stats.reactMs.mean - 250 / 3) < 0.01 && play.stats.cps.mean === 12.4, `play stats from windows, weighted (${JSON.stringify(play.stats)})`);
+    check(play.react[3] === 1 && play.react[1] === 2 && play.cps[12] === 1, 'histograms');
+    check(play.z[115] === 6 && play.z[200] === 4 && play.z.length === 201, 'aim grid summed, weighted by 1 / keep');
+    check(JSON.stringify(play.hits) === '[[-12,140],[20,95]]' && pa.json.hits === undefined, 'exact hit positions, without times');
+    check(pa.json.days.some((x) => x.st && x.st.reactMs > 50 && x.st.reactMs < 150), 'per-day play stats for the trend chart');
     check((await req('/web/api/player?p=' + B, { cookie: s1.cookie })).status === 403, 'player link cannot open another player');
     check((await req('/web/api/players', { cookie: s1.cookie })).status === 403, 'player link cannot list players');
 

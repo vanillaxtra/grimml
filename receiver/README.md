@@ -151,8 +151,19 @@ characters), and each server row has a *Profiles* button. Both open the same pro
 never reach the receiver, so there is no name search: `/grimml web <player>` in game shows that player's id (click it
 to copy) and the admin view shows players by id.
 
+**What the page shows.** Besides the flag share and checks: a *Where they aim* figure (every hit as a dot at its
+exact spot, with head / body / legs and left / centre / right shares, the average sideways offset in cm and a sideways
+histogram; *All aim* switches to every tick the crosshair was near the opponent, in 9 cm squares; left and right are
+as the attacker sees the opponent), crosshair-to-hit times, a *Play style* row (crosshair to hit and its spread, hits on
+target, aim error, tracking lag, CPS and click rhythm, w-tap, jump resets, ping, ...) with where each sits among the
+server's players, and a chart over time for any of them. Everything is hoverable. These come from the fight windows
+(`"type":"window"` lines: their features, plus `"z"`, the aim grid, and `"hp"`, exact hit positions as x,y cm pairs),
+weighted by the fight's `keep`. Uploads from plugins older than this have no `z`/`hp`, so the figure fills only from
+newer fights.
+
 **Files.** `telemetry-data/profiles/<server>/<player>.json` and `_index.json`; `profiles/_done.txt` lists the uploads
-already read, so a restart reads only new ones (delete `profiles/` to rebuild them all). A removal request for one server
+already read, so a restart reads only new ones (delete `profiles/` to rebuild them all;
+a new profile format, `profiles/_version`, does that by itself at start). A removal request for one server
 also means deleting `profiles/<server>/`. Profiles count towards the storage cap.
 
 **Test it:** `npm test` starts the receiver on a temp folder and checks registration, uploads, good and bad

@@ -137,10 +137,10 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
             @Override
             public void window(UUID id, double[] features, List<String> checks, double[] scores, double[] thresholds,
-                               int attacks, int events) {
+                               int attacks, int events, int[] zones) {
                 if (!bypasses(id, "telemetry")) {
                     telemetry.window(id, System.currentTimeMillis(), features, checks, scores, thresholds, attacks,
-                            events, bypasses(id, "trusted"));
+                            events, zones, bypasses(id, "trusted"));
                 }
             }
 

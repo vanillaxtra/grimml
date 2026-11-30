@@ -175,7 +175,7 @@ public final class Telemetry {
     // scan thread: one scored window. checks, scores and each model's window threshold line up.
     // It joins the player's fight; the fight is sent or not when it ends (FightSampler).
     public void window(UUID id, long epochMs, double[] features, List<String> checks, double[] scores,
-                       double[] thresholds, int attacks, int events, boolean trusted) {
+                       double[] thresholds, int attacks, int events, int[] zones, boolean trusted) {
         if (!settings.enabled()) {
             return;
         }
@@ -187,11 +187,11 @@ public final class Telemetry {
             byCheck.put(checks.get(i), scores[i]);
         }
         sampler.window(p, epochMs, trusted, flagged, byCheck, g -> windowLine(g, p, epochMs, features, checks, scores, attacks,
-                events));
+                events, zones));
     }
 
     private static String windowLine(long g, String p, long epochMs, double[] features, List<String> checks,
-                                     double[] scores, int attacks, int events) {
+                                     double[] scores, int attacks, int events, int[] zones) {
         StringBuilder sb = new StringBuilder(features.length * 9 + 140);
         sb.append("{\"type\":\"window\",\"g\":").append(g).append(",\"p\":\"").append(p).append("\",\"t\":")
                 .append(epochMs / 1000).append(",\"a\":").append(attacks).append(",\"e\":").append(events)
@@ -210,7 +210,30 @@ public final class Telemetry {
             sb.append('"').append(checks.get(i)).append("\":");
             number(sb, scores[i]);
         }
-        return sb.append("}}").toString();
+        sb.append('}');
+        // aim (see Schema4Features.aimZones): "z" the grid of every tick near an opponent, "hp" each hit's x,y in cm;
+        // each left out when empty
+        if (zones != null) {
+            int grid = Math.min(zones.length, dev.grimml.detect.features.Schema4Features.ZONES);
+            zoneField(sb, "z", zones, 0, grid);
+            zoneField(sb, "hp", zones, grid, zones.length);
+        }
+        return sb.append('}').toString();
+    }
+
+    private static void zoneField(StringBuilder sb, String name, int[] zones, int from, int to) {
+        boolean any = false; // a grid of zeros says nothing; a hit at 0,0 still counts (only the grid can be all 0)
+        for (int i = from; i < to && !any; i++) {
+            any = zones[i] != 0 || name.equals("hp");
+        }
+        if (!any) {
+            return;
+        }
+        sb.append(",\"").append(name).append("\":[");
+        for (int i = from; i < to; i++) {
+            sb.append(i > from ? "," : "").append(zones[i]);
+        }
+        sb.append(']');
     }
 
     // scan thread, after every scan

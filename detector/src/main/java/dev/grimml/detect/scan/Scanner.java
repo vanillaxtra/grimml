@@ -46,9 +46,10 @@ public final class Scanner implements Runnable {
         }
 
         // a scored window: every feature (NaN = not computed), each enabled model's score and window threshold,
-        // and how busy it was (attack packets and all tracked events, the training data's attack_count/event_count)
+        // how busy it was (attack packets and all tracked events, the training data's attack_count/event_count)
+        // and where the crosshair sat on the opponent (Schema4Features.aimZones)
         default void window(UUID player, double[] features, java.util.List<String> checks, double[] scores,
-                            double[] thresholds, int attacks, int events) {
+                            double[] thresholds, int attacks, int events, int[] zones) {
         }
     }
 
@@ -255,7 +256,7 @@ public final class Scanner implements Runnable {
             }
             if (collect) {
                 sink.window(id, f, names, java.util.Arrays.copyOf(scores, names.size()),
-                        java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m);
+                        java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m, Schema4Features.aimZones(w4));
             }
         }
     }

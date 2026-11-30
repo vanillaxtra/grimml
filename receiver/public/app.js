@@ -126,9 +126,9 @@ async function loadNames() {
 function header() {
   const mins = Math.max(0, Math.floor((me.exp - Date.now() / 1000) / 60));
   $('crumbs').textContent = (me.admin ? 'Admin view · ' : '') + 'Server ' + me.server + ' · ' + (me.scope === 'server' ? 'all players' : 'one player');
-  const out = el('button', { text: 'Sign out', type: 'button' });
+  const out = el('button', { text: 'Sign out', type: 'button', class: 'link' });
   out.onclick = async () => { await api('/grimml/v1/web/logout', { method: 'POST' }).catch(() => {}); gate('Signed out'); };
-  $('who').replaceChildren(el('span', { class: 'dim', text: 'expires in ' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' : '') + (mins % 60) + ' min' }), out);
+  $('who').replaceChildren(el('span', { text: 'session ends in ' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' : '') + (mins % 60) + ' min' }), out);
 }
 
 async function loadList() {
@@ -153,17 +153,14 @@ function renderList() {
     const li = el('li', { tabindex: '0', class: s.p === picked ? 'on' : null },
       el('span', { class: 'nm', text: displayName(s.p) }),
       el('span', { class: 'sc num', text: s.share30 == null ? '–' : pct(s.share30, 1) }),
-      el('span', { class: 'sub' }, chip(s.status), el('span', { class: 'dim', text: ago(s.last) })));
+      el('span', { class: 'sub' }, statusWord(s.status), el('span', { class: 'dim', text: ago(s.last) })));
     li.onclick = () => openPlayer(s.p);
     li.onkeydown = (e) => { if (e.key === 'Enter') openPlayer(s.p); };
     return li;
   }));
+  scrollbars();
 }
 $('search').oninput = renderList;
-
-function chip(status) {
-  return el('span', { class: 'chip ' + status, text: STATUS[status] || status });
-}
 
 async function openPlayer(p) {
   picked = p;
@@ -179,81 +176,130 @@ async function openPlayer(p) {
   renderPlayer(d);
 }
 
+// ---------------------------------------------------------------- play-style numbers
+
+// how each number reads: label, unit, decimals, scale for display, what it means, and which way is "sharper"
+const STATS = {
+  reactMs: { label: 'Crosshair → hit', unit: 'ms', d: 0, help: 'Time from the crosshair landing on the opponent to the hit, per 10 s window. Very low and very steady is what a triggerbot looks like.' },
+  reactSdMs: { label: 'Hit timing spread', unit: 'ms', d: 0, help: 'How much that time varies inside a window. Humans wobble; a macro or triggerbot is near 0.' },
+  onTarget: { label: 'Hits on target', unit: '%', d: 0, pct: true, help: 'Hits where the crosshair was actually on the opponent’s hitbox.' },
+  aimErr: { label: 'Aim error', unit: '°', d: 1, help: 'Median angle between the crosshair and the opponent’s centre, sideways, while fighting.' },
+  aimErrPitch: { label: 'Vertical aim error', unit: '°', d: 1, help: 'Average angle off the opponent’s centre, up or down.' },
+  trackLagMs: { label: 'Tracking lag', unit: 'ms', d: 0, help: 'How far the aim trails a moving opponent. Aim assist trails less.' },
+  pull: { label: 'Turns toward target', unit: '%', d: 0, pct: true, help: 'Share of mouse movements that move the crosshair toward the opponent.' },
+  cps: { label: 'CPS', unit: '', d: 1, help: 'Clicks per second while fighting.' },
+  clickCv: { label: 'Click rhythm', unit: 'CV', d: 2, help: 'Spread of the gaps between clicks divided by their average. Lower is more even; autoclickers are very low.' },
+  doubleClick: { label: 'Double clicks', unit: '%', d: 1, pct: true, help: 'Click gaps short enough to be a double click.' },
+  inHurt: { label: 'Clicks in hurt time', unit: '%', d: 0, pct: true, help: 'Hits sent while the opponent could not take damage yet (wasted hits).' },
+  wtap: { label: 'W-tap rate', unit: '%', d: 0, pct: true, help: 'Hits followed by a sprint reset.' },
+  wtapMs: { label: 'W-tap speed', unit: 'ms', d: 0, help: 'Time from the hit to the sprint reset.' },
+  jumpReset: { label: 'Jump resets', unit: '%', d: 0, pct: true, help: 'Knockbacks answered with a well-timed jump.' },
+  snap: { label: 'Snap turns', unit: '%', d: 1, pct: true, help: 'Ticks with a very fast turn (over 15° in one tick).' },
+  flick: { label: 'Flick snaps', unit: '%', d: 1, pct: true, help: 'Fast flicks that land straight on the target.' },
+  pingMs: { label: 'Ping', unit: 'ms', d: 0, help: 'Round-trip time to the server while fighting.' },
+  crystalMs: { label: 'Crystal break', unit: 'ms', d: 0, help: 'Time from an end crystal spawning to breaking it.' },
+  shieldMs: { label: 'Shield → axe', unit: 'ms', d: 0, help: 'Time from the opponent raising a shield to swapping to an axe.' },
+};
+const fmtStat = (k, v) => {
+  const s = STATS[k];
+  if (v == null) return '–';
+  return (s.pct ? (v * 100).toFixed(s.d) : Number(v).toFixed(s.d));
+};
+const unitOf = (k) => STATS[k].unit;
+
+// ---------------------------------------------------------------- tooltip
+
+const tip = $('tip');
+function showTip(e, ...rows) {
+  tip.replaceChildren(...rows.filter(Boolean));
+  tip.hidden = false;
+  const x = Math.min(window.innerWidth - tip.offsetWidth - 10, e.clientX + 14);
+  const y = e.clientY - tip.offsetHeight - 12;
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = (y < 8 ? e.clientY + 18 : y) + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+const tipTitle = (t) => el('div', { class: 't', text: t });
+const tipRow = (k, v) => el('div', { class: 'r' }, el('span', { text: k }), el('b', { text: v }));
+const tipNote = (t) => el('p', { text: t });
+function hoverTip(node, rows) {
+  node.addEventListener('pointermove', (e) => showTip(e, ...rows()));
+  node.addEventListener('pointerleave', hideTip);
+}
+
+// ---------------------------------------------------------------- the player page
+
 function renderPlayer(d) {
   const s = d.summary;
+  const play = d.play || { stats: {} };
   const name = displayName(d.p);
   const main = $('main');
   main.replaceChildren();
-  main.scrollTop = 0;
+  window.scrollTo({ top: 0 });
 
-  // header card
   const verify = me.scope === 'player'
     ? el('span', { class: 'verify ' + (nameOk ? 'ok' : 'no'), text: nameOk ? 'name signed by the server' : 'name not verified' })
     : names.has(d.p) ? el('span', { class: 'verify ok', text: 'name signed by the server' }) : null;
   const meta = el('div', { class: 'meta' },
-    el('span', { class: 'mono', text: 'id ' + d.p }),
+    el('span', { class: 'mono', text: d.p }),
     el('span', { text: 'first seen ' + date(d.first) }),
     el('span', { text: 'last fight ' + ago(d.last) }),
     el('span', { text: d.fights + ' fights sampled' }),
     s.label ? el('span', { text: 'staff label: ' + s.label.label + (s.label.kind ? ' (' + s.label.kind + ')' : '') + ', ' + date(s.label.t) }) : null);
-  const head = el('section', { class: 'card head' },
-    el('div', { class: 'avatar', text: name.replace(/^player /, '').slice(0, 2).toUpperCase() }),
-    el('div', { class: 'ident' },
-      el('h1', null, el('span', { text: name }), chip(s.status), verify),
-      el('div', { class: 'dim', text: s.alerts30 + ' alert' + (s.alerts30 === 1 ? '' : 's') + ' and ' + s.fights30 + ' sampled fight' + (s.fights30 === 1 ? '' : 's') + ' in the last 30 days' }),
-      meta),
-    el('div', { class: 'rings' },
-      ring(s.share30, pct(s.share30, 1), 'Flagged windows', rankText(d.cohort.share.below, d.cohort.players), s.status),
-      ring(null, String(s.alerts30), 'Alerts · 30 d', s.top ? 'top score: ' + friendly(s.top.check) : null, null)));
-  main.append(head);
-  main.append(el('p', { class: 'note', text: 'Built from the fights this server sent with telemetry: every alerted and borderline fight, a matching number of quiet ones and a small random slice, weighted back to all fights. A score is a model’s output, not proof: use it to decide where to look, then check the player yourself.' }));
+  const react = play.stats.reactMs;
+  const big = (v, k, c, hot) => el('div', null, el('div', { class: 'v' + (hot ? ' hot' : ''), text: v }), el('div', { class: 'k', text: k }), c ? el('div', { class: 'c', text: c }) : null);
+  main.append(el('section', { class: 'head' },
+    el('div', { class: 'ident' }, el('h1', null, el('span', { text: name }), statusWord(s.status), verify), meta),
+    el('div', { class: 'big3' },
+      big(pct(s.share30, 1), 'flagged windows · 30 d', rankText(d.cohort.share.below, d.cohort.players), s.status === 'flagged' || s.status === 'cheat'),
+      big(String(s.alerts30), 'alerts · 30 d', s.top ? 'top: ' + friendly(s.top.check) : null),
+      big(react ? Math.round(react.mean) + ' ms' : '–', 'crosshair → hit', react && react.p50 != null ? 'server p50 ' + Math.round(react.p50) + ' ms' : null))));
+  main.append(el('p', { class: 'note', text: 'Built from the fights this server sent with telemetry, weighted back to all fights. A score is a model’s output, not proof: use it to decide where to look.' }));
 
-  // per check tiles
-  const checks = Object.keys(d.cohort.checks).sort((a, b) => (d.cohort.checks[b].mean - d.cohort.checks[a].mean));
-  main.append(el('h2', null, el('span', { text: 'Checks' }), el('span', { class: 'dim', text: 'average peak score per fight, last 30 days, vs the ' + d.cohort.players + ' players on this server' })));
-  const tiles = el('div', { class: 'tiles' });
-  const days = d.days.slice(-60);
-  tiles.append(tile('Flagged windows', pct(s.share30, 1), d.cohort.share.p50 == null ? null : pct(d.cohort.share.p50, 1),
-    rankText(d.cohort.share.below, d.cohort.players), days.map((x) => ({ d: x.d, v: x.share, n: x.fights })), d.cohort.share.p50, (v) => pct(v, 1)));
-  for (const c of checks) {
-    const co = d.cohort.checks[c];
-    tiles.append(tile(friendly(c), fix(co.mean), fix(co.p50), rankText(co.below, co.n),
-      days.map((x) => ({ d: x.d, v: x.means[c] ?? null, n: x.fights })), co.p50, (v) => fix(v)));
+  // aim: where on the body, and how fast the hit follows the crosshair
+  main.append(el('h2', null, el('span', { text: 'Aim' }), el('span', { class: 'dim', text: 'last 30 days' })));
+  main.append(el('div', { class: 'row aim' }, bodyCard(play), reactCard(play)));
+
+  // play-style cards
+  const keys = Object.keys(STATS).filter((k) => play.stats[k]);
+  if (keys.length) {
+    main.append(el('h2', null, el('span', { text: 'Play style' }), el('span', { class: 'dim', text: 'average over 30 days · ± spread between windows · marker = where they sit among this server’s players' })));
+    main.append(el('div', { class: 'stats' }, ...keys.map((k) => statCard(k, play.stats[k]))));
   }
-  if (!checks.length) tiles.append(el('div', { class: 'dim', text: 'No fights in the last 30 days.' }));
-  main.append(tiles);
 
-  // detectors + labels side by side
-  const grid = el('div', { class: 'grid2' });
-  const det = Object.entries(d.checks).sort(([, a], [, b]) => b.alerts - a.alerts || b.max - a.max);
-  grid.append(section('Alerts by check', 'all time', table(['Check', 'Alerts', 'Top conf.', 'Highest score', ''],
-    det.map(([c, v]) => [friendly(c), v.alerts, v.alerts ? v.maxConf + '%' : '–', v.w ? fix(v.max) : '–', meter(v.w ? v.max : 0)]), [1, 2, 3])));
+  // trends
+  main.append(el('h2', null, el('span', { text: 'Over time' }), el('span', { class: 'dim', text: 'per day, last 60 days · dashed = server p50' })));
+  main.append(trendCard(d));
+
+  main.append(el('div', { class: 'row two' }, cpsCard(play), checksCard(d)));
+
+  // lists
   const marks = [...d.labels.map((l) => [when(l.t), 'Staff label', l.label + (l.kind ? ' (' + l.kind + ')' : '')]),
     ...d.bans.map((b) => [when(b.t), 'Banned', b.how === 'vanilla' ? 'server ban list' : 'kicked with a ban message'])];
-  grid.append(section('Labels and bans', null, marks.length ? table(['When', 'What', 'Detail'], marks) : el('div', { class: 'empty dim', text: 'None.' })));
-  main.append(grid);
-
   const alerts = d.alerts.slice().reverse().slice(0, 30);
-  main.append(section('Recent alerts', alerts.length ? 'newest ' + alerts.length : null, alerts.length
-    ? table(['When', 'Check', 'Confidence', 'Flagged windows'], alerts.map((a) => [when(a.t), friendly(a.check), a.conf + '%',
-      a.windows == null ? '–' : a.flagged + ' / ' + a.windows]), [2, 3])
-    : el('div', { class: 'empty dim', text: 'No alerts.' })));
+  main.append(el('div', { class: 'row two' },
+    section('Recent alerts', alerts.length ? 'newest ' + alerts.length : null, alerts.length
+      ? table(['When', 'Check', 'Conf.', 'Flagged'], alerts.map((a) => [when(a.t), friendly(a.check), a.conf + '%',
+        a.windows == null ? '–' : a.flagged + ' / ' + a.windows]), [2, 3])
+      : el('div', { class: 'empty dim', text: 'No alerts.' })),
+    section('Labels and bans', null, marks.length ? table(['When', 'What', 'Detail'], marks) : el('div', { class: 'empty dim', text: 'None.' }))));
 
   const fights = d.fightsRecent.slice().reverse();
-  main.append(section('Recent sampled fights', fights.length ? 'newest ' + fights.length : null, fights.length
-    ? table(['Started', 'Length', 'Windows', 'Flagged', 'Band', 'Top check'], fights.map((f) => {
-      const top = Object.entries(f.max || {}).sort(([, a], [, b]) => b - a)[0];
-      return [when(f.t), Math.max(1, Math.round((f.end - f.t))) + ' s', f.windows, f.flagged, f.band + (f.banned ? ' · banned' : ''),
-        top ? friendly(top[0]) + ' ' + fix(top[1]) : '–'];
-    }), [1, 2, 3])
+  main.append(section('Recent sampled fights', fights.length ? 'newest ' + fights.length + ' · hover a row for every check' : null, fights.length
+    ? fightTable(fights)
     : el('div', { class: 'empty dim', text: 'No fights.' })));
 
-  main.append(el('p', { class: 'foot', text: 'Quiet means nothing was flagged in the fights that were sent, not that the player is clean. Players with grimml.bypass.telemetry never show here. Profiles update after each upload from the server (every upload-every-minutes).' }));
+  main.append(el('p', { class: 'foot', text: 'Quiet means nothing was flagged in the fights that were sent, not that the player is clean. Players with grimml.bypass.telemetry never show here. Profiles update after each upload from the server.' }));
+  scrollbars();
+}
+
+function statusWord(status) {
+  return el('span', { class: 'st ' + status, text: STATUS[status] || status });
 }
 
 function section(title, sub, body) {
   return el('section', null, el('h2', null, el('span', { text: title }), sub ? el('span', { class: 'dim', text: sub }) : null),
-    el('div', { class: 'card tw' }, body));
+    el('div', { class: 'card flush' }, body));
 }
 function table(cols, rows, right = []) {
   const thead = el('thead', null, el('tr', null, ...cols.map((c, i) => el('th', { class: right.includes(i) ? 'r' : null, text: c }))));
@@ -272,76 +318,465 @@ function meter(v) {
   return m;
 }
 
-function ring(frac, big, label, cap, status) {
-  const r = 38; const c = 2 * Math.PI * r;
-  const s = svg('svg', { width: 92, height: 92, viewBox: '0 0 92 92', role: 'img', 'aria-label': label + ' ' + big });
-  s.append(svg('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: 'var(--line)', 'stroke-width': 6 }));
-  if (frac != null) {
-    const color = status === 'cheat' || status === 'banned' || status === 'flagged' ? 'var(--crit)' : status === 'review' ? 'var(--warn)' : 'var(--acc)';
-    s.append(svg('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: color, 'stroke-width': 6, 'stroke-linecap': 'round',
-      'stroke-dasharray': `${Math.max(0.001, Math.min(1, frac)) * c} ${c}`, transform: 'rotate(-90 46 46)' }));
-  }
-  const t = svg('text', { x: 46, y: 53, 'text-anchor': 'middle', class: 'big' });
-  t.textContent = big;
-  s.append(t);
-  return el('div', { class: 'ring' }, s, el('div', { class: 'lab', text: label }), cap ? el('div', { class: 'cap', text: cap }) : null);
-}
-
-// one check: the big number, the server median and rank, and a 60-day line with the median dashed
-function tile(title, value, p50, rank, points, ref, format) {
-  const t = el('div', { class: 'card tile' },
-    el('div', { class: 'k' }, el('span', { text: title })),
-    el('div', { class: 'v', text: value }),
-    el('div', { class: 's' }, el('span', { text: 'p50 ' }), el('b', { text: p50 ?? '–' }), rank ? el('span', { text: '  ·  ' + rank }) : null));
-  t.append(spark(points, ref, format, title));
+function fightTable(fights) {
+  const t = table(['Started', 'Length', 'Flagged', 'Band', 'Top check'], fights.map((f) => {
+    const top = Object.entries(f.max || {}).sort(([, a], [, b]) => b - a)[0];
+    return [when(f.t), Math.max(1, Math.round(f.end - f.t)) + ' s', f.flagged + ' / ' + f.windows, f.band + (f.banned ? ' · banned' : ''),
+      top ? friendly(top[0]) + ' ' + fix(top[1]) : '–'];
+  }), [1, 2]);
+  [...t.tBodies[0].rows].forEach((tr, i) => {
+    const f = fights[i];
+    hoverTip(tr, () => [tipTitle('Fight ' + when(f.t)),
+      ...Object.entries(f.max || {}).sort(([, a], [, b]) => b - a).map(([c, v]) => tipRow(friendly(c), fix(v))),
+      tipNote('Highest window score per check in this fight.')]);
+  });
   return t;
 }
 
-function spark(points, ref, format, title) {
-  const W = 220; const H = 46; const pad = 4;
-  const s = svg('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img',
-    'aria-label': title + ' per day, last ' + points.length + ' days' });
-  const vals = points.map((p) => p.v).filter((v) => v != null);
-  s.append(svg('line', { class: 'base', x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5 }));
-  if (!vals.length) return s;
-  const hi = Math.max(...vals, ref || 0) * 1.1 || 1;
-  const x = (i) => (points.length === 1 ? W / 2 : pad + (i / (points.length - 1)) * (W - 2 * pad));
-  const y = (v) => H - 2 - (v / hi) * (H - 8);
-  if (ref != null) s.append(svg('line', { class: 'ref', x1: 0, x2: W, y1: y(ref), y2: y(ref) }));
-  let dpath = ''; let pen = false; let lastI = -1;
-  points.forEach((p, i) => {
-    if (p.v == null) { pen = false; return; }
-    dpath += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1);
-    pen = true; lastI = i;
-  });
-  s.append(svg('path', { class: 'ln', d: dpath, 'vector-effect': 'non-scaling-stroke' }));
-  if (lastI >= 0) s.append(svg('circle', { class: 'end', cx: x(lastI), cy: y(points[lastI].v), r: 3.5 }));
-  // hover: nearest day with a value
-  const cross = svg('line', { class: 'cross', y1: 0, y2: H, visibility: 'hidden' });
-  const dot = svg('circle', { class: 'hov', r: 4, visibility: 'hidden' });
-  s.append(cross, dot);
-  const hit = svg('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' });
+// ---------------------------------------------------------------- body heatmap
+
+// positions are in cm on a plane through the opponent facing the attacker: x sideways (+ = right as the attacker
+// sees it), y height above their feet. The figure is 16 x 32 units for 90 x 180 cm, so 1 unit = 5.625 cm.
+const ZCOLS = 10; const ZROWS = 20; const ZOFF = ZCOLS * ZROWS; const CELL = 9; const U = 5.625;
+const partOf = (y) => (y >= 135 ? 'head' : y >= 67.5 ? 'body' : 'legs');
+const onBody = (x, y) => Math.abs(x) <= 30 && y >= 0 && y <= 180; // the real hitbox: 60 x 180 cm
+const PART_NAME = { head: 'Head', body: 'Body', legs: 'Legs', off: 'Off the hitbox' };
+const sum = (a) => (a ? a.reduce((x, y) => x + y, 0) : 0);
+const ux = (x) => 8 + x / U;
+const uy = (y) => 32 - y / U;
+
+function bodyCard(play) {
+  const card = el('div', { class: 'card' });
+  let mode = play.hits && play.hits.length ? 'hits' : 'aim';
+  const seg = el('div', { class: 'seg' });
+  const holder = el('div');
+  const draw = () => {
+    seg.replaceChildren(...[['hits', 'Hits'], ['aim', 'All aim']].map(([m, t]) => {
+      const b = el('button', { type: 'button', class: m === mode ? 'on' : null, text: t });
+      b.onclick = () => { mode = m; draw(); };
+      return b;
+    }));
+    holder.replaceChildren(...bodyView(play, mode));
+  };
+  card.append(el('h3', null, el('span', { text: 'Where they aim' }), seg),
+    el('div', { class: 'sub', text: 'Exact crosshair position on the opponent, as the attacker sees them (left/right is the attacker’s view)' }), holder);
+  draw();
+  return card;
+}
+
+// weighted points [x, y, weight] for either mode: every hit, or the centre of each aim grid cell
+function pointsFor(play, mode) {
+  if (mode === 'hits') return { pts: (play.hits || []).map(([x, y]) => [x, y, 1]), off: 0, what: 'hits' };
+  const z = play.z || [];
+  const pts = [];
+  for (let i = 0; i < ZOFF; i++) {
+    if (z[i] > 0) pts.push([((i % ZCOLS) - ZCOLS / 2 + 0.5) * CELL, (Math.floor(i / ZCOLS) + 0.5) * CELL, z[i]]);
+  }
+  return { pts, off: z[ZOFF] || 0, what: 'aim ticks' };
+}
+
+function bodyView(play, mode) {
+  const { pts, off, what } = pointsFor(play, mode);
+  const total = sum(pts.map((p) => p[2])) + off;
+  if (!total) {
+    return [el('div', { class: 'empty dim', text: mode === 'hits' ? 'No hits recorded yet. They come with fights uploaded by the newest GrimML.' : 'No aim data yet.' })];
+  }
+
+  const s = svg('svg', { viewBox: '-4 -3 24 38', role: 'img', 'aria-label': 'Where the crosshair landed on a player figure' });
+  const uid = 'b' + Math.random().toString(36).slice(2, 8);
+  const PARTS = [[4, 0, 8, 8], [4, 8, 8, 12, 1], [0, 8, 4, 12], [12, 8, 4, 12], [4, 20, 4, 12, 1], [8, 20, 4, 12]];
+  const defs = svg('defs');
+  const clip = svg('clipPath', { id: uid + 'c' });
+  for (const [x, y, w, h] of PARTS) clip.append(svg('rect', { x, y, width: w, height: h }));
+  const blur = svg('filter', { id: uid + 'f', x: '-30%', y: '-30%', width: '160%', height: '160%' });
+  blur.append(svg('feGaussianBlur', { stdDeviation: mode === 'hits' ? 0.9 : 0.6 }));
+  defs.append(clip, blur);
+  s.append(defs);
+  for (const [x, y, w, h, alt] of PARTS) s.append(svg('rect', { x, y, width: w, height: h, class: 'part' + (alt ? ' alt' : '') }));
+
+  // heat: a soft glow from every point, kept inside the figure
+  const heat = svg('g', { 'clip-path': `url(#${uid}c)` });
+  const soft = svg('g', { filter: `url(#${uid}f)` });
+  heat.append(soft);
+  const maxW = Math.max(...pts.map((p) => p[2]));
+  if (mode === 'hits') {
+    const a = Math.min(0.5, Math.max(0.06, 12 / pts.length));
+    for (const [x, y] of pts) soft.append(svg('circle', { cx: ux(x), cy: uy(y), r: 1.3, fill: 'var(--acc)', 'fill-opacity': a }));
+  } else {
+    for (const [x, y, w] of pts) {
+      soft.append(svg('rect', { x: ux(x) - 0.9, y: uy(y) - 0.9, width: 1.8, height: 1.8, fill: 'var(--acc)', 'fill-opacity': (0.1 + 0.9 * w / maxW).toFixed(3) }));
+    }
+  }
+  s.append(heat);
+  for (const [x, y, w, h] of PARTS) s.append(svg('rect', { x, y, width: w, height: h, class: 'edge' }));
+  s.append(svg('rect', { x: ux(-30), y: 0, width: 60 / U, height: 32, class: 'hit' }));
+  s.append(svg('line', { x1: 8, x2: 8, y1: -1.5, y2: 33.5, class: 'hit' })); // centre line
+
+  // every hit as a dot at its exact place (also the ones that missed the figure)
+  if (mode === 'hits') {
+    const dots = svg('g', { 'pointer-events': 'none' });
+    const show = pts.length > 1500 ? pts.slice(-1500) : pts;
+    for (const [x, y] of show) dots.append(svg('circle', { cx: ux(x), cy: uy(y), r: 0.28, class: 'pt' + (onBody(x, y) ? '' : ' miss') }));
+    s.append(dots);
+  }
+
+  // hover: 9 cm squares, what share landed there
+  const cells = new Map();
+  for (const [x, y, w] of pts) {
+    const k = Math.floor(x / CELL) + ':' + Math.floor(y / CELL);
+    cells.set(k, (cells.get(k) || 0) + w);
+  }
+  const hover = svg('rect', { class: 'hov', width: CELL / U, height: CELL / U, visibility: 'hidden' });
+  s.append(hover);
+  const hit = svg('rect', { x: -4, y: -3, width: 24, height: 38, fill: 'transparent' });
   s.append(hit);
-  const tip = $('tip');
+  hit.addEventListener('pointermove', (e) => {
+    const box = s.getBoundingClientRect();
+    const sx = -4 + ((e.clientX - box.left) / box.width) * 24;
+    const sy = -3 + ((e.clientY - box.top) / box.height) * 38;
+    const cx = Math.floor(((sx - 8) * U) / CELL); const cy = Math.floor(((32 - sy) * U) / CELL);
+    const n = cells.get(cx + ':' + cy) || 0;
+    hover.setAttribute('x', ux(cx * CELL)); hover.setAttribute('y', uy((cy + 1) * CELL)); hover.setAttribute('visibility', 'visible');
+    const x0 = cx * CELL; const y0 = cy * CELL;
+    const side = x0 + CELL / 2 < -1 ? Math.abs(x0 + CELL / 2).toFixed(0) + ' cm left' : x0 + CELL / 2 > 1 ? (x0 + CELL / 2).toFixed(0) + ' cm right' : 'centre';
+    showTip(e, tipTitle((onBody(x0 + CELL / 2, y0 + CELL / 2) ? PART_NAME[partOf(y0 + CELL / 2)] : 'Off the hitbox') + ' · ' + side + ', ' + Math.round(y0 + CELL / 2) + ' cm up'),
+      tipRow(what, Math.round(n).toLocaleString()), tipRow('share', (100 * n / total).toFixed(1) + '%'));
+  });
+  hit.addEventListener('pointerleave', () => { hover.setAttribute('visibility', 'hidden'); hideTip(); });
+
+  return [el('div', { class: 'body' }, s, breakdown(pts, off, total, what))];
+}
+
+// height parts, then left / centre / right with the average offset and a sideways histogram
+function breakdown(pts, off, total, what) {
+  const parts = { head: 0, body: 0, legs: 0, off };
+  let sx = 0; let sxx = 0; let sw = 0;
+  const side = { left: 0, centre: 0, right: 0 };
+  const SB = 13; const hist = new Array(SB).fill(0); // -58.5..58.5 cm in 9 cm bins, ends catch the rest
+  for (const [x, y, w] of pts) {
+    parts[onBody(x, y) ? partOf(y) : 'off'] += w;
+    sx += x * w; sxx += x * x * w; sw += w;
+    side[x < -6 ? 'left' : x > 6 ? 'right' : 'centre'] += w;
+    hist[Math.max(0, Math.min(SB - 1, Math.floor((x + SB * CELL / 2) / CELL)))] += w;
+  }
+  const bar = (k, label, n, cls) => {
+    const f = n / total;
+    const b = el('span', { class: 'b' }, el('i'));
+    b.firstChild.style.width = (f * 100).toFixed(1) + '%';
+    const row = el('div', { class: 'z' + (cls ? ' ' + cls : '') }, el('span', { class: 'k', text: label }), b, el('span', { class: 'v', text: Math.round(f * 100) + '%' }));
+    hoverTip(row, () => [tipTitle(label), tipRow(what, Math.round(n).toLocaleString()), tipRow('share', (f * 100).toFixed(1) + '%')]);
+    return row;
+  };
+  const mean = sw ? sx / sw : 0;
+  const sd = sw ? Math.sqrt(Math.max(0, sxx / sw - mean * mean)) : 0;
+  const lean = Math.abs(mean) < 1 ? 'dead centre' : Math.abs(mean).toFixed(1) + ' cm ' + (mean < 0 ? 'left' : 'right');
+
+  // sideways histogram
+  const W = 260; const H = 64; const bw = W / SB; const hmax = Math.max(...hist, 1e-9);
+  const hs = svg('svg', { class: 'chart side', viewBox: `0 0 ${W} ${H + 14}`, role: 'img', 'aria-label': 'Left to right spread' });
+  const rects = hist.map((v, i) => {
+    const h = Math.max(v > 0 ? 2 : 0, (H - 4) * v / hmax);
+    const r = svg('rect', { class: 'barf', x: i * bw + 1.5, y: H - h, width: bw - 3, height: h, rx: 1.5 });
+    hs.append(r);
+    return r;
+  });
+  hs.append(svg('line', { class: 'ref', x1: W / 2, x2: W / 2, y1: 0, y2: H }));
+  for (const [x, t, a] of [[0, 'left', 'start'], [W / 2, 'centre', 'middle'], [W, 'right', 'end']]) {
+    const tx = svg('text', { class: 'axis', x, y: H + 12, 'text-anchor': a });
+    tx.textContent = t;
+    hs.append(tx);
+  }
+  const hz = svg('rect', { x: 0, y: 0, width: W, height: H + 14, fill: 'transparent' });
+  hs.append(hz);
+  hz.addEventListener('pointermove', (e) => {
+    const box = hs.getBoundingClientRect();
+    const i = Math.max(0, Math.min(SB - 1, Math.floor(((e.clientX - box.left) / box.width) * SB)));
+    rects.forEach((r, j) => r.setAttribute('class', 'barf' + (j === i ? ' hov' : ' dim')));
+    const a = (i - SB / 2) * CELL; const b = a + CELL;
+    const range = i === 0 ? 'more than ' + Math.abs(b).toFixed(0) + ' cm left' : i === SB - 1 ? 'more than ' + a.toFixed(0) + ' cm right'
+      : (a < 0 && b <= 0 ? Math.abs(b).toFixed(1) + '–' + Math.abs(a).toFixed(1) + ' cm left' : a >= 0 ? a.toFixed(1) + '–' + b.toFixed(1) + ' cm right' : 'centre ±' + (CELL / 2).toFixed(1) + ' cm');
+    showTip(e, tipTitle(range), tipRow(what, Math.round(hist[i]).toLocaleString()), tipRow('share', (100 * hist[i] / Math.max(1, sw)).toFixed(1) + '%'));
+  });
+  hz.addEventListener('pointerleave', () => { rects.forEach((r) => r.setAttribute('class', 'barf')); hideTip(); });
+
+  return el('div', { class: 'zones' },
+    bar('head', PART_NAME.head, parts.head), bar('body', PART_NAME.body, parts.body), bar('legs', PART_NAME.legs, parts.legs),
+    bar('off', PART_NAME.off, parts.off, 'off'),
+    el('div', { class: 'sep' }),
+    bar('left', 'Left side', side.left), bar('centre', 'Centre', side.centre), bar('right', 'Right side', side.right),
+    el('div', { class: 'lean' }, el('span', { class: 'dim', text: 'average ' }), el('b', { class: 'num', text: lean }),
+      el('span', { class: 'dim', text: ' · spread ±' + sd.toFixed(1) + ' cm' })),
+    hs,
+    el('div', { class: 'legend', text: Math.round(total).toLocaleString() + ' ' + what + (what === 'hits' ? ' · dots = each hit' : ' · 9 cm squares') + ' · dashed = real hitbox' }));
+}
+
+// ---------------------------------------------------------------- crosshair -> hit histogram
+
+function reactCard(play) {
+  const card = el('div', { class: 'card' });
+  const st = play.stats.reactMs;
+  const sd = play.stats.reactSdMs;
+  const on = play.stats.onTarget;
+  card.append(el('h3', null, el('span', { text: 'Crosshair → hit' }),
+    el('span', { class: 'dim num', text: st ? Math.round(st.mean) + ' ms avg' + (sd ? ' · ±' + Math.round(sd.mean) + ' ms in a window' : '') : '' })),
+  el('div', { class: 'sub', text: 'How long the crosshair was on the opponent before each hit, per 10 s window' + (on ? ' · ' + Math.round(on.mean * 100) + '% of hits on target' : '') }));
+  if (!play.react || !sum(play.react)) {
+    card.append(el('div', { class: 'empty dim', text: 'No hits with the crosshair on target yet.' }));
+    return card;
+  }
+  const labels = play.react.map((_, i) => (i === play.react.length - 1 ? i * 50 + '+' : String(i * 50)));
+  card.append(bars(play.react, labels, 'ms', (i, v, tot) => [tipTitle(labels[i] + ' ms' + (i < play.react.length - 1 ? ' – ' + (i * 50 + 49) + ' ms' : '')),
+    tipRow('windows', (100 * v / tot).toFixed(1) + '%'),
+    i === 0 ? tipNote('Hit on the same tick the crosshair arrived: rare for people, common for triggerbots.') : null], st && st.p50 != null ? st.p50 / 50 : null));
+  return card;
+}
+
+function cpsCard(play) {
+  const card = el('div', { class: 'card' });
+  const st = play.stats.cps;
+  const cv = play.stats.clickCv;
+  card.append(el('h3', null, el('span', { text: 'Clicks per second' }),
+    el('span', { class: 'dim num', text: st ? st.mean.toFixed(1) + ' avg · ±' + st.sd.toFixed(1) : '' })),
+  el('div', { class: 'sub', text: 'Spread of CPS across fight windows' + (cv ? ' · click rhythm CV ' + cv.mean.toFixed(2) + ' (lower = more even)' : '') }));
+  if (!play.cps || !sum(play.cps)) {
+    card.append(el('div', { class: 'empty dim', text: 'No click data yet.' }));
+    return card;
+  }
+  // trim empty high bins
+  let last = play.cps.length - 1;
+  while (last > 8 && !play.cps[last]) last--;
+  const data = play.cps.slice(0, last + 1);
+  const labels = data.map((_, i) => (i === play.cps.length - 1 ? i + '+' : String(i)));
+  card.append(bars(data, labels, 'CPS', (i, v, tot) => [tipTitle(labels[i] + ' CPS'), tipRow('windows', (100 * v / tot).toFixed(1) + '%')], st && st.p50 != null ? st.p50 : null));
+  return card;
+}
+
+// a bar chart with hover; ref = a dashed marker at that bin position (server p50)
+function bars(values, labels, unit, tipFor, ref) {
+  const W = 520; const H = 170; const L = 30; const B = 20; const T = 8;
+  const tot = sum(values) || 1;
+  const max = Math.max(...values) / tot || 1;
+  const s = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Histogram' });
+  const bw = (W - L) / values.length;
+  const y = (f) => T + (H - T - B) * (1 - f / max);
+  for (const g of [0.5, 1]) {
+    s.append(svg('line', { class: 'grid', x1: L, x2: W, y1: y(max * g), y2: y(max * g) }));
+    const t = svg('text', { class: 'axis', x: L - 4, y: y(max * g) + 3, 'text-anchor': 'end' });
+    t.textContent = Math.round(max * g * 100) + '%';
+    s.append(t);
+  }
+  s.append(svg('line', { class: 'grid', x1: L, x2: W, y1: H - B, y2: H - B }));
+  const step = Math.ceil(values.length / 10);
+  const rects = values.map((v, i) => {
+    const f = v / tot;
+    const h = Math.max(f > 0 ? 2 : 0, (H - T - B) * (f / max));
+    const r = svg('rect', { class: 'barf', x: L + i * bw + 2, y: H - B - h, width: Math.max(1, bw - 4), height: h, rx: 2 });
+    s.append(r);
+    if (i % step === 0) {
+      const t = svg('text', { class: 'axis', x: L + i * bw + bw / 2, y: H - 5, 'text-anchor': 'middle' });
+      t.textContent = labels[i];
+      s.append(t);
+    }
+    return r;
+  });
+  if (ref != null) {
+    const x = L + (ref + 0.5) * bw;
+    s.append(svg('line', { class: 'ref', x1: x, x2: x, y1: T, y2: H - B }));
+  }
+  const hit = svg('rect', { x: L, y: 0, width: W - L, height: H, fill: 'transparent' });
+  s.append(hit);
+  hit.addEventListener('pointermove', (e) => {
+    const box = s.getBoundingClientRect();
+    const i = Math.max(0, Math.min(values.length - 1, Math.floor((((e.clientX - box.left) / box.width) * W - L) / bw)));
+    rects.forEach((r, j) => r.setAttribute('class', 'barf' + (j === i ? ' hov' : ' dim')));
+    showTip(e, ...tipFor(i, values[i], tot), ref != null ? tipRow('server p50', unit === 'ms' ? Math.round(ref * 50) + ' ms' : ref.toFixed(1)) : null);
+  });
+  hit.addEventListener('pointerleave', () => { rects.forEach((r) => r.setAttribute('class', 'barf')); hideTip(); });
+  return s;
+}
+
+// ---------------------------------------------------------------- stat cards
+
+function statCard(k, v) {
+  const def = STATS[k];
+  const card = el('div', { class: 'card stat' },
+    el('div', { class: 'k', text: def.label }),
+    el('div', { class: 'v' }, el('span', { text: fmtStat(k, v.mean) }), def.unit ? el('small', { text: def.unit }) : null),
+    el('div', { class: 'c', text: '± ' + fmtStat(k, v.sd) + ' ' + def.unit + (v.p50 != null ? ' · p50 ' + fmtStat(k, v.p50) : '') }));
+  const pos = el('div', { class: 'pos' }, el('span', { class: 'h' }));
+  if (v.below != null && v.n >= 3) {
+    const m = el('span', { class: 'm' });
+    m.style.left = (v.below * 100).toFixed(1) + '%';
+    pos.append(m);
+  }
+  card.append(pos);
+  hoverTip(card, () => [tipTitle(def.label),
+    tipRow('this player', fmtStat(k, v.mean) + ' ' + def.unit),
+    tipRow('spread (±)', fmtStat(k, v.sd) + ' ' + def.unit),
+    v.p50 != null ? tipRow('server p50', fmtStat(k, v.p50) + ' ' + def.unit) : null,
+    v.below != null && v.n >= 3 ? tipRow('higher than', Math.round(v.below * 100) + '% of ' + v.n + ' players') : null,
+    tipNote(def.help)]);
+  return card;
+}
+
+// ---------------------------------------------------------------- trend chart with metric tabs
+
+function trendCard(d) {
+  const card = el('div', { class: 'card' });
+  const days = d.days.slice(-60);
+  const metrics = [{ id: 'share', label: 'Flagged windows', get: (x) => x.share, fmt: (v) => pct(v, 1), ref: d.cohort.share.p50 }];
+  for (const c of Object.keys(d.cohort.checks).sort((a, b) => d.cohort.checks[b].mean - d.cohort.checks[a].mean)) {
+    metrics.push({ id: 'c:' + c, label: friendly(c), get: (x) => x.means[c] ?? null, fmt: (v) => fix(v), ref: d.cohort.checks[c].p50 });
+  }
+  for (const k of ['reactMs', 'onTarget', 'aimErr', 'cps', 'clickCv', 'wtap', 'jumpReset']) {
+    if (!d.play || !d.play.stats[k]) continue;
+    metrics.push({ id: 's:' + k, label: STATS[k].label, get: (x) => (x.st || {})[k] ?? null, fmt: (v) => fmtStat(k, v) + (STATS[k].unit ? ' ' + STATS[k].unit : ''), ref: d.play.stats[k].p50 });
+  }
+  let cur = metrics[0];
+  const tabs = el('div', { class: 'tabs' });
+  const holder = el('div');
+  const draw = () => {
+    tabs.replaceChildren(...metrics.map((m) => {
+      const b = el('button', { type: 'button', class: m === cur ? 'on' : null, text: m.label });
+      b.onclick = () => { cur = m; draw(); };
+      return b;
+    }));
+    holder.replaceChildren(line(days, cur));
+  };
+  card.append(tabs, holder);
+  draw();
+  return card;
+}
+
+function line(days, m) {
+  const W = 1000; const H = 220; const L = 44; const B = 22; const T = 10; const R = 8;
+  const s = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': m.label + ' per day' });
+  const pts = days.map((x) => ({ d: x.d, v: m.get(x), n: x.fights, a: x.alerts }));
+  const vals = pts.map((p) => p.v).filter((v) => v != null);
+  if (!vals.length) {
+    const t = svg('text', { class: 'axis', x: W / 2, y: H / 2, 'text-anchor': 'middle' });
+    t.textContent = 'No data for this in the last 60 days';
+    s.append(t);
+    return s;
+  }
+  const hi = Math.max(...vals, m.ref || 0) * 1.15 || 1;
+  const x = (i) => (pts.length === 1 ? (L + W - R) / 2 : L + (i / (pts.length - 1)) * (W - L - R));
+  const y = (v) => T + (H - T - B) * (1 - v / hi);
+  for (const g of [0, 0.5, 1]) {
+    s.append(svg('line', { class: 'grid', x1: L, x2: W - R, y1: y(hi * g), y2: y(hi * g) }));
+    const t = svg('text', { class: 'axis', x: L - 6, y: y(hi * g) + 3, 'text-anchor': 'end' });
+    t.textContent = m.fmt(hi * g);
+    s.append(t);
+  }
+  const step = Math.max(1, Math.ceil(pts.length / 8));
+  pts.forEach((p, i) => {
+    if (i % step) return;
+    const t = svg('text', { class: 'axis', x: x(i), y: H - 5, 'text-anchor': 'middle' });
+    t.textContent = p.d.slice(5);
+    s.append(t);
+  });
+  if (m.ref != null) s.append(svg('line', { class: 'ref', x1: L, x2: W - R, y1: y(m.ref), y2: y(m.ref) }));
+  let dl = ''; let area = ''; let pen = false; let start = 0; let prev = -1;
+  const flush = () => { if (prev >= 0 && start !== prev) area += `L${x(prev).toFixed(1)} ${H - B}L${x(start).toFixed(1)} ${H - B}Z`; };
+  pts.forEach((p, i) => {
+    if (p.v == null) { if (pen) flush(); pen = false; return; }
+    if (!pen) { start = i; area += `M${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`; } else area += `L${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`;
+    dl += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1);
+    pen = true; prev = i;
+  });
+  if (pen) flush();
+  s.append(svg('path', { class: 'area', d: area }), svg('path', { class: 'ln', d: dl }));
+  pts.forEach((p, i) => { if (p.v != null && (i === 0 || pts[i - 1].v == null) && (i === pts.length - 1 || pts[i + 1].v == null)) s.append(svg('circle', { class: 'dot', cx: x(i), cy: y(p.v), r: 3.5 })); });
+  const cross = svg('line', { class: 'cross', y1: T, y2: H - B, visibility: 'hidden' });
+  const dot = svg('circle', { class: 'dot', r: 5, visibility: 'hidden' });
+  s.append(cross, dot);
+  const hit = svg('rect', { x: L, y: 0, width: W - L, height: H, fill: 'transparent' });
+  s.append(hit);
   hit.addEventListener('pointermove', (e) => {
     const box = s.getBoundingClientRect();
     const fx = ((e.clientX - box.left) / box.width) * W;
     let best = -1; let bd = Infinity;
-    points.forEach((p, i) => { if (p.v != null && Math.abs(x(i) - fx) < bd) { bd = Math.abs(x(i) - fx); best = i; } });
+    pts.forEach((p, i) => { if (p.v != null && Math.abs(x(i) - fx) < bd) { bd = Math.abs(x(i) - fx); best = i; } });
     if (best < 0) return;
-    const p = points[best];
+    const p = pts[best];
     cross.setAttribute('x1', x(best)); cross.setAttribute('x2', x(best)); cross.setAttribute('visibility', 'visible');
     dot.setAttribute('cx', x(best)); dot.setAttribute('cy', y(p.v)); dot.setAttribute('visibility', 'visible');
-    tip.replaceChildren(el('div', null, el('b', { text: p.d })),
-      el('div', { class: 'r' }, el('span', { text: title }), el('b', { text: format(p.v) })),
-      ref != null ? el('div', { class: 'r' }, el('span', { text: 'server p50' }), el('b', { text: format(ref) })) : null,
-      el('div', { class: 'r' }, el('span', { text: 'fights' }), el('b', { text: String(p.n) })));
-    tip.hidden = false;
-    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
-    tip.style.top = (e.clientY - tip.offsetHeight - 10) + 'px';
+    showTip(e, tipTitle(p.d), tipRow(m.label, m.fmt(p.v)), m.ref != null ? tipRow('server p50', m.fmt(m.ref)) : null,
+      tipRow('fights sampled', String(p.n)), tipRow('alerts', String(p.a)));
   });
-  hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+  hit.addEventListener('pointerleave', () => { hideTip(); cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
   return s;
+}
+
+// ---------------------------------------------------------------- per-check breakdown
+
+function checksCard(d) {
+  const card = el('div', { class: 'card' });
+  card.append(el('h3', null, el('span', { text: 'Checks' })), el('div', { class: 'sub', text: 'Average peak score per fight (30 days) and alerts (all time). Hover for the server comparison.' }));
+  const det = Object.entries(d.checks).sort(([, a], [, b]) => b.alerts - a.alerts || b.max - a.max);
+  if (!det.length) { card.append(el('div', { class: 'empty dim', text: 'No checks yet.' })); return card; }
+  const t = table(['Check', 'Avg', '', 'Alerts', 'Top'], det.map(([c, v]) => {
+    const co = d.cohort.checks[c];
+    return [friendly(c), co ? fix(co.mean) : '–', meter(co ? co.mean : 0), v.alerts, v.alerts ? v.maxConf + '%' : '–'];
+  }), [1, 3, 4]);
+  [...t.tBodies[0].rows].forEach((tr, i) => {
+    const [c, v] = det[i];
+    const co = d.cohort.checks[c];
+    hoverTip(tr, () => [tipTitle(friendly(c)),
+      co ? tipRow('avg peak score', fix(co.mean)) : null, co ? tipRow('server p50', fix(co.p50)) : null,
+      co && rankText(co.below, co.n) ? tipRow('rank', rankText(co.below, co.n)) : null,
+      tipRow('highest window', v.w ? fix(v.max) : '–'), tipRow('alerts', String(v.alerts))]);
+  });
+  card.append(t);
+  return card;
+}
+
+// ---------------------------------------------------------------- custom scrollbars
+
+// a thin thumb that shows while scrolling or hovering the edge and can be dragged; the native bars are hidden in CSS
+const bars_ = new Map();
+function scrollbar(target, host) {
+  if (bars_.has(target)) { bars_.get(target)(); return; }
+  const isPage = target === document.scrollingElement;
+  const thumb = el('div', { class: 'sbar' + (isPage ? '' : ' in'), 'aria-hidden': 'true' });
+  (isPage ? document.body : host).append(thumb);
+  let hideT = 0;
+  const box = () => (isPage ? { top: 52, height: window.innerHeight - 52 } : { top: 0, height: host.clientHeight });
+  const update = (show) => {
+    const { top, height } = box();
+    const total = target.scrollHeight; const view = target.clientHeight;
+    if (total <= view + 1) { thumb.hidden = true; return; }
+    thumb.hidden = false;
+    const h = Math.max(30, (height * view) / total);
+    const y = top + ((height - h) * target.scrollTop) / (total - view);
+    thumb.style.height = h + 'px';
+    thumb.style.top = y + 'px';
+    if (show) {
+      thumb.classList.add('on');
+      clearTimeout(hideT);
+      hideT = setTimeout(() => thumb.classList.remove('on'), 900);
+    }
+  };
+  (isPage ? window : target).addEventListener('scroll', () => update(true), { passive: true });
+  window.addEventListener('resize', () => update(false));
+  thumb.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    thumb.setPointerCapture(e.pointerId);
+    thumb.classList.add('drag');
+    const y0 = e.clientY; const s0 = target.scrollTop;
+    const { height } = box();
+    const ratio = (target.scrollHeight - target.clientHeight) / (height - thumb.offsetHeight);
+    const move = (ev) => { target.scrollTop = s0 + (ev.clientY - y0) * ratio; };
+    const up = () => { thumb.classList.remove('drag'); thumb.removeEventListener('pointermove', move); thumb.removeEventListener('pointerup', up); };
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', up);
+  });
+  bars_.set(target, () => update(false));
+  update(false);
+}
+function scrollbars() {
+  scrollbar(document.scrollingElement);
+  if (!$('side').hidden) scrollbar($('queue'), $('queue').parentElement);
 }
 
 // #p=<id> (from the admin panel's search) opens that player in a server session

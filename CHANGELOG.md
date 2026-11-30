@@ -16,6 +16,11 @@ servers through auto-update, so they are listed under the plugin release they sh
   `telemetry/web-key`, registered with the receiver once; names stay in the link's `#fragment` and never reach it.
 - **Receiver admin panel: player lookup.** Find a player on any server by id, or open a whole server, in the same
   profile view (marked "Admin view"). `/grimml web <player>` now also shows the player's id, click to copy.
+- **Profile page: aim and play-style stats.** A player figure with every hit at its exact spot (head / body / legs,
+  left / centre / right, average sideways offset), crosshair-to-hit times, a play-style row (consistency, hits on target,
+  aim error, CPS, click rhythm, w-tap, ...) against the server's players, and charts over time with hover. Fight
+  windows in telemetry now carry `"z"` (a 10 x 20 aim grid over the opponent) and `"hp"` (exact hit positions in cm);
+  not model inputs. The page has a new look with the GrimML logo. Profiles rebuild once on the first receiver start.
 
 ### Changed
 

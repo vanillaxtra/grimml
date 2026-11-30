@@ -44,6 +44,7 @@ const COOKIE = 'gml_web';
 const BAD_PER_HOUR = 30;                 // wrong tokens and register attempts per IP per hour
 const STATIC = {
   'index.html': 'text/html; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'app.css': 'text/css; charset=utf-8',
+  'logo.png': 'image/png',
 };
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -225,13 +226,22 @@ function create(ctx) {
     for (const [c, v] of Object.entries(summary.checkMeans)) {
       checks[c] = { mean: v, p50: median(co.checks[c]), below: below(co.checks[c], v), n: (co.checks[c] || []).length };
     }
-    const { days, ...rest } = prof;
+    const { days, hits, ...rest } = prof;
     const dayList = Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).map(([d, x]) => {
       const means = {};
       for (const [c, v] of Object.entries(x.checks)) if (v.w > 0) means[c] = +(v.sum / v.w).toFixed(4);
-      return { d, fights: x.fights, alerts: x.alerts, share: x.wWin > 0 ? +(x.wFlag / x.wWin).toFixed(4) : null, means };
+      const st = {};
+      for (const [k, v] of Object.entries(x.stats || {})) if (v.w > 0) st[k] = +(v.s / v.w).toFixed(4);
+      return { d, fights: x.fights, alerts: x.alerts, share: x.wWin > 0 ? +(x.wFlag / x.wWin).toFixed(4) : null, means, st };
     });
-    return { ...rest, days: dayList, summary, cohort: { players: co.players, checks,
+    // play-style numbers over the last 30 days, each against the server's other players
+    const nowS = Math.floor(Date.now() / 1000);
+    const play = profilesLib.style(prof, profilesLib.dayOf(nowS - profilesLib.WINDOW_DAYS * profilesLib.DAY_S));
+    for (const [k, v] of Object.entries(play.stats)) {
+      const list = co.stats[k];
+      v.p50 = median(list); v.below = below(list, v.mean); v.n = (list || []).length;
+    }
+    return { ...rest, days: dayList, summary, play, cohort: { players: co.players, checks,
       share: { value: summary.share30, p50: median(co.share), below: below(co.share, summary.share30) } } };
   }
 
@@ -273,7 +283,7 @@ function create(ctx) {
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-        + "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        + "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     };
   }
 
