@@ -64,6 +64,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private int frameCap;
 
     private ModelStore store;
+    private dev.grimml.detect.update.UpdateChecker updateChecker;
     private GrimBridge grim;
     private Scanner scanner;
     private PacketListenerCommon tap;
@@ -105,6 +106,11 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         }
         // old days are deleted at start and every 6 hours
         Bukkit.getScheduler().runTaskTimer(this, () -> history.prune(System.currentTimeMillis()), 20L, 6 * 72_000L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> {
+            if (grim != null) {
+                grim.prunePunishments(System.currentTimeMillis());
+            }
+        }, 1200L, 1200L);
         overlay = new dev.grimml.detect.overlay.Overlay(overlaySettings(),
                 id -> {
                     PlayerTrack t = tracks.get(id);
@@ -178,7 +184,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
         scanExec = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "GrimML-scan"));
         long every = Math.max(500L, getConfig().getLong("scan.interval-ms", 2000L));
-        scanExec.scheduleAtFixedRate(scanner, every, every, TimeUnit.MILLISECONDS);
+        scanExec.scheduleWithFixedDelay(scanner, every, every, TimeUnit.MILLISECONDS);
 
         updateExec = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "GrimML-update"));
         long minutes = getConfig().getLong("models.check-every-minutes", 15L);
@@ -189,7 +195,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         getLogger().info("The ML checks are in beta and can flag legit players: use their alerts to decide who to "
                 + "watch, and keep punishments for them off until the alerts look right on your server.");
         if (getConfig().getBoolean("update-checker", true)) {
-            new dev.grimml.detect.update.UpdateChecker(this);
+            updateChecker = new dev.grimml.detect.update.UpdateChecker(this);
         }
         setupMetrics();
     }
@@ -217,6 +223,13 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         }
         if (scanExec != null) {
             scanExec.shutdownNow();
+            try {
+                if (!scanExec.awaitTermination(2, TimeUnit.SECONDS)) {
+                    getLogger().warning("scan thread did not stop within 2 seconds");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         if (updateExec != null) {
             updateExec.shutdownNow();
@@ -229,6 +242,13 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         }
         if (telemetry != null) {
             telemetry.shutdown();
+        }
+        if (updateChecker != null) {
+            updateChecker.shutdown();
+            updateChecker = null;
+        }
+        if (store != null) {
+            store.shutdown();
         }
         tracks.clear();
     }

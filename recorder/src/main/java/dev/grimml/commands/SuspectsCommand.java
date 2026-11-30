@@ -38,9 +38,10 @@ public final class SuspectsCommand implements SubCommand {
         double scale = plugin.grimWeights().confidenceScale;
         GrimMLCommand.msg(sender, "<gold>grim suspects (anon only) drops=" + plugin.evidence().drops());
         for (PlayerEvidence ev : top) {
+            double score = plugin.evidence().decayedScore(ev);
             GrimMLCommand.msg(sender, "<white>" + Long.toUnsignedString(ev.anonId, 36)
-                    + " <gray>score=" + String.format(java.util.Locale.ROOT, "%.2f", ev.score)
-                    + " conf=" + String.format(java.util.Locale.ROOT, "%.2f", ScoreMath.confidence(ev.score, scale))
+                    + " <gray>score=" + String.format(java.util.Locale.ROOT, "%.2f", score)
+                    + " conf=" + String.format(java.util.Locale.ROOT, "%.2f", ScoreMath.confidence(score, scale))
                     + (ev.promoted ? " <yellow>promoted" : ""));
         }
     }

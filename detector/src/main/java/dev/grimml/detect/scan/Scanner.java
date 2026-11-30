@@ -26,6 +26,9 @@ import java.util.function.Supplier;
  */
 public final class Scanner implements Runnable {
 
+    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger("GrimML");
+    private final java.util.Set<UUID> failedPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public interface Sink {
 
         // an alert; flagged and windows are the fight's counts for ML checks and -1 for rule checks
@@ -181,9 +184,14 @@ public final class Scanner implements Runnable {
         long t0 = System.nanoTime();
         try {
             scan(t0);
-            sink.scanned();
         } catch (Throwable t) {
-            t.printStackTrace(); // never let the scheduled task die
+            LOG.log(java.util.logging.Level.SEVERE, "scan cycle failed", t);
+        } finally {
+            try {
+                sink.scanned();
+            } catch (Throwable t) {
+                LOG.log(java.util.logging.Level.SEVERE, "scan sink failed", t);
+            }
         }
         lastRunMs = (System.nanoTime() - t0) / 1e6;
     }
@@ -199,64 +207,71 @@ public final class Scanner implements Runnable {
         endFights(set, s, now, gapNs);
         grids.keySet().removeIf(id -> !tracks.containsKey(id));
         lunges.keySet().removeIf(id -> !tracks.containsKey(id));
+        failedPlayers.removeIf(id -> !tracks.containsKey(id));
 
         for (var e : tracks.entrySet()) {
             UUID id = e.getKey();
             PlayerTrack t = e.getValue();
-            if (Boolean.TRUE.equals(exempt.get(id))) {
-                continue;
-            }
-            long last = t.lastAttackNanos();
-            boolean attacked = last != 0 && now - last <= windowNs;
-            if (!attacked && !g.enabled() && !ls.enabled()) {
-                continue;
-            }
-            t.snapshot(w, w4, now - windowNs, now);
-            if (g.enabled()) {
-                grid(id, g, now);   // every player, so the step is learned before the first fight
-            }
-            if (ls.enabled()) {
-                lunge(id, ls, now); // every player, a spear jab is not an attack packet
-            }
-            if (!attacked || w.m < s.minAttacks() || w.n < s.minFrames()) {
-                continue;
-            }
-            double[] core = Features.compute(w.yaw, w.pitch, w.x, w.z, w.flags, w.n, w.attacks, w.m);
-            System.arraycopy(core, 0, combined, 0, core.length);
-            boolean collect = sink.collect();
-            boolean need4 = collect;
-            for (ModuleModel m : set.models()) {
-                need4 |= m.enabled() && m.usesSchema4();
-            }
-            java.util.Arrays.fill(combined, core.length, combined.length, Double.NaN);
-            if (need4) {
-                double[] s4 = Schema4Features.compute(w4, true);
-                System.arraycopy(s4, 0, combined, core.length, s4.length);
-            }
-            double[] f = combined;
-            windowsScored.incrementAndGet();
-            Map<String, Fight> mine = fights.computeIfAbsent(id, k -> new HashMap<>());
-            java.util.List<String> names = collect ? new java.util.ArrayList<>() : null;
-            double[] scores = collect ? new double[set.models().size()] : null;
-            double[] thresholds = collect ? new double[set.models().size()] : null;
-            for (ModuleModel m : set.models()) {
-                if (!m.enabled()) {
+            try {
+                if (Boolean.TRUE.equals(exempt.get(id))) {
                     continue;
                 }
-                double score = m.score(f);
-                if (collect) {
-                    scores[names.size()] = score;
-                    thresholds[names.size()] = m.windowThreshold();
-                    names.add(m.checkName());
+                long last = t.lastAttackNanos();
+                boolean attacked = last != 0 && now - last <= windowNs;
+                if (!attacked && !g.enabled() && !ls.enabled()) {
+                    continue;
                 }
-                Fight fight = mine.computeIfAbsent(m.checkName(), k -> new Fight());
-                report(id, m, fight.add(now, score, m.windowThreshold(), m.alertShare(), s.blockWindows(),
-                        minWindows(s, m), gapNs, s.earlyZ(), s.earlyMinWindows()));
-                sink.live(id, m.checkName(), fight.windows(), fight.flagged(), fight.meanScore());
-            }
-            if (collect) {
-                sink.window(id, f, names, java.util.Arrays.copyOf(scores, names.size()),
-                        java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m, Schema4Features.aimZones(w4));
+                t.snapshot(w, w4, now - windowNs, now);
+                if (g.enabled()) {
+                    grid(id, g, now);   // every player, so the step is learned before the first fight
+                }
+                if (ls.enabled()) {
+                    lunge(id, ls, now); // every player, a spear jab is not an attack packet
+                }
+                if (!attacked || w.m < s.minAttacks() || w.n < s.minFrames()) {
+                    continue;
+                }
+                double[] core = Features.compute(w.yaw, w.pitch, w.x, w.z, w.flags, w.n, w.attacks, w.m);
+                System.arraycopy(core, 0, combined, 0, core.length);
+                boolean collect = sink.collect();
+                boolean need4 = collect;
+                for (ModuleModel m : set.models()) {
+                    need4 |= m.enabled() && m.usesSchema4();
+                }
+                java.util.Arrays.fill(combined, core.length, combined.length, Double.NaN);
+                if (need4) {
+                    double[] s4 = Schema4Features.compute(w4, true);
+                    System.arraycopy(s4, 0, combined, core.length, s4.length);
+                }
+                double[] f = combined;
+                windowsScored.incrementAndGet();
+                Map<String, Fight> mine = fights.computeIfAbsent(id, k -> new HashMap<>());
+                java.util.List<String> names = collect ? new java.util.ArrayList<>() : null;
+                double[] scores = collect ? new double[set.models().size()] : null;
+                double[] thresholds = collect ? new double[set.models().size()] : null;
+                for (ModuleModel m : set.models()) {
+                    if (!m.enabled()) {
+                        continue;
+                    }
+                    double score = m.score(f);
+                    if (collect) {
+                        scores[names.size()] = score;
+                        thresholds[names.size()] = m.windowThreshold();
+                        names.add(m.checkName());
+                    }
+                    Fight fight = mine.computeIfAbsent(m.checkName(), k -> new Fight());
+                    report(id, m, fight.add(now, score, m.windowThreshold(), m.alertShare(), s.blockWindows(),
+                            minWindows(s, m), gapNs, s.earlyZ(), s.earlyMinWindows()));
+                    sink.live(id, m.checkName(), fight.windows(), fight.flagged(), fight.meanScore());
+                }
+                if (collect) {
+                    sink.window(id, f, names, java.util.Arrays.copyOf(scores, names.size()),
+                            java.util.Arrays.copyOf(thresholds, names.size()), w.m, w4.m, Schema4Features.aimZones(w4));
+                }
+            } catch (RuntimeException ex) {
+                if (failedPlayers.add(id)) {
+                    LOG.log(java.util.logging.Level.WARNING, "scan failed for " + id + "; skipping this player", ex);
+                }
             }
         }
     }

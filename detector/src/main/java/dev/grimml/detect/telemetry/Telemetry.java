@@ -574,5 +574,6 @@ public final class Telemetry {
 
     public void shutdown() {
         exec.shutdownNow();
+        http.shutdownNow();
     }
 }

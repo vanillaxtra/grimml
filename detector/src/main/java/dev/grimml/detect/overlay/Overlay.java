@@ -365,7 +365,7 @@ public final class Overlay extends PacketListenerAbstract {
                 && type != PacketType.Play.Server.JOIN_GAME) {
             return;
         }
-        if (event.isCancelled()) {
+        if (!settings.enabled() || event.isCancelled()) {
             return;
         }
         User user = event.getUser();

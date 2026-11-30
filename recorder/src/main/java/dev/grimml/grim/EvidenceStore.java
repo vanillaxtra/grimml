@@ -23,6 +23,28 @@ public final class EvidenceStore {
     public EvidenceStore(Path labels, Path review) {
         this.labels = labels;
         this.review = review;
+        nextReview.set(highestReviewId(review) + 1);
+    }
+
+    private static long highestReviewId(Path file) {
+        if (!Files.isRegularFile(file)) {
+            return 0;
+        }
+        long highest = 0;
+        try (var lines = Files.lines(file, StandardCharsets.UTF_8)) {
+            for (String line : (Iterable<String>) lines::iterator) {
+                int comma = line.indexOf(',');
+                if (comma <= 0) {
+                    continue;
+                }
+                try {
+                    highest = Math.max(highest, Long.parseLong(line, 0, comma, 10));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        } catch (IOException | java.io.UncheckedIOException ignored) {
+        }
+        return highest;
     }
 
     public long writeWindow(long anon, long session, long from, long to, double confidence, double score, String checks) {

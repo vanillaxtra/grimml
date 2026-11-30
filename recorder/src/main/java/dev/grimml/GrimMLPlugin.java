@@ -53,6 +53,7 @@ public final class GrimMLPlugin extends JavaPlugin {
     private StateSampler stateSampler;
     private DiskCapGuard diskCap;
     private GrimFlagHook grimHook;
+    private Runnable liteBansDisable = () -> {};
     private GrimCheckCatalog grimChecks;
     private GrimEvidenceTracker evidence;
     private volatile GrimWeights grimWeights = GrimWeights.empty();
@@ -105,7 +106,8 @@ public final class GrimMLPlugin extends JavaPlugin {
         packetListener = new PacketListener(this, clock);
         PacketEvents.getAPI().getEventManager().registerListener(packetListener);
 
-        getServer().getPluginManager().registerEvents(new SessionLifecycle(this, registry, geyserHook), this);
+        SessionLifecycle sessions = new SessionLifecycle(this, registry, geyserHook);
+        getServer().getPluginManager().registerEvents(sessions, this);
         getServer().getPluginManager().registerEvents(new SprintSneakTracker(registry), this);
         getServer().getPluginManager().registerEvents(new DamageListener(this, clock), this);
         getServer().getPluginManager().registerEvents(new ValidityListener(this), this);
@@ -130,7 +132,7 @@ public final class GrimMLPlugin extends JavaPlugin {
 
         BanLabelService bans = new BanLabelService(this, new RosterStore(getDataFolder().toPath().resolve(config.rosterFile())));
         getServer().getPluginManager().registerEvents(new VanillaBanListener(bans), this);
-        LiteBansBridge.enableIfPresent(this, bans);
+        liteBansDisable = LiteBansBridge.enableIfPresent(this, bans);
 
         GrimMLCommand cmd = new GrimMLCommand(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
@@ -139,6 +141,10 @@ public final class GrimMLPlugin extends JavaPlugin {
         // 4-tick interval (~200 ms) is fast enough to feel live without saturating the scheduler
         feedbackTask = getServer().getScheduler().runTaskTimer(this, new dev.grimml.mark.MarkFeedback(this), 4L, 4L);
 
+        for (org.bukkit.entity.Player online : Bukkit.getOnlinePlayers()) {
+            sessions.startSession(online);
+        }
+
         getLogger().info("GrimML recorder enabled schema 3");
     }
 
@@ -146,6 +152,11 @@ public final class GrimMLPlugin extends JavaPlugin {
     public void onDisable() {
         recordingEnabled = false;
         closeOpenMarks(true);
+        liteBansDisable.run();
+        liteBansDisable = () -> {};
+        if (grimHook != null) {
+            grimHook.disable();
+        }
         if (packetListener != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
         }

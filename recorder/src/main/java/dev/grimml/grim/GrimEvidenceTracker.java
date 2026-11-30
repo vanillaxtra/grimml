@@ -57,15 +57,32 @@ public final class GrimEvidenceTracker {
             t.setDaemon(true);
             return t;
         });
-        tick.scheduleAtFixedRate(this::cycle, 1, 1, TimeUnit.SECONDS);
+        tick.scheduleAtFixedRate(this::safeCycle, 1, 1, TimeUnit.SECONDS);
     }
 
     public void stop() {
         if (tick != null) {
-            tick.shutdownNow();
+            tick.shutdown();
+            try {
+                if (!tick.awaitTermination(2, TimeUnit.SECONDS)) {
+                    tick.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                tick.shutdownNow();
+            }
             tick = null;
         }
-        cycle();
+        safeCycle();
+    }
+
+    private void safeCycle() {
+        try {
+            cycle();
+        } catch (Throwable t) {
+            java.util.logging.Logger.getLogger(GrimEvidenceTracker.class.getName())
+                    .log(java.util.logging.Level.SEVERE, "grim evidence cycle failed", t);
+        }
     }
 
     public void setWeights(GrimWeights w) {
@@ -97,6 +114,13 @@ public final class GrimEvidenceTracker {
         while (queue.poll(tmp)) {
             accept(tmp, w, mspt);
         }
+        evictIdle(w);
+    }
+
+    private void evictIdle(GrimWeights w) {
+        long idleLimitNanos = (long) (Math.max(1.0, w.halfLifeSeconds) * 4_000_000_000.0);
+        long now = System.nanoTime();
+        players.values().removeIf(ev -> now - ev.lastNanos > idleLimitNanos);
     }
 
     void accept(FlagQueue.Slot s, GrimWeights w, double mspt) {
@@ -156,15 +180,21 @@ public final class GrimEvidenceTracker {
         GrimWeights w = weights;
         long now = System.nanoTime();
         List<PlayerEvidence> list = new ArrayList<>(players.values());
+        double halfLife = w == null ? 1800 : w.halfLifeSeconds;
+        java.util.Map<PlayerEvidence, Double> decayed = new java.util.IdentityHashMap<>(list.size());
         for (PlayerEvidence ev : list) {
-            ev.score = ScoreMath.decay(ev.score, now - ev.lastNanos, w == null ? 1800 : w.halfLifeSeconds);
-            ev.lastNanos = now;
+            decayed.put(ev, ScoreMath.decay(ev.score, now - ev.lastNanos, halfLife));
         }
-        list.sort(Comparator.comparingDouble((PlayerEvidence e) -> e.score).reversed());
+        list.sort(Comparator.comparingDouble((PlayerEvidence e) -> decayed.get(e)).reversed());
         if (list.size() > limit) {
             return list.subList(0, limit);
         }
         return list;
+    }
+
+    public double decayedScore(PlayerEvidence ev) {
+        GrimWeights w = weights;
+        return ScoreMath.decay(ev.score, System.nanoTime() - ev.lastNanos, w == null ? 1800 : w.halfLifeSeconds);
     }
 
     public long drops() {
