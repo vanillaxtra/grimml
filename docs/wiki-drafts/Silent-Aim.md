@@ -23,7 +23,7 @@ A real flick builds up and slows down over a few ticks. After a hit, the player 
 ### Tuning for your server
 
 - The alert line comes with the model.
-- The default `punishments.groups.silent-aim` group is disabled (`enabled: false`), decays faster (`decay-per-minute: 0.1`) and only kicks at 8 violations. Keep it that way while the check is in beta.
+- The default `punishments.groups.silent-aim` group only kicks, at 10 violations (no player on the real server the defaults were tuned on went over 6). It never bans while the check is in beta.
 - `grimml.bypass.mlsilentaim`: never flag a player for this check.
 
 ### Example alerts

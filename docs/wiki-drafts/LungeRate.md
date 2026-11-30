@@ -28,7 +28,7 @@ lunge-rate:
   alert-cooldown-ms: 15000 # shared by lunge-rate, lunge-hold, swap-order, axe-hold and the repeat checks
 ```
 
-LungeRate and LungeHold together are "Instant Lunge" in `punishments`. The default `instant-lunge` group kicks at 3 violations and bans at 6. `grimml.bypass.lungerate` exempts a player.
+LungeRate and LungeHold together are "Instant Lunge" in `punishments`. The default `macro` group (with Swap Macro) kicks at 5 violations and bans at 10. `grimml.bypass.lungerate` exempts a player.
 
 ### Example alerts
 

@@ -7,6 +7,16 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+### Changed
+
+- **Default punishment groups tuned on a real server.** Replaying one server (about 300 players, 19 hours) through
+  the checks and the violation counters set the numbers: `macro` (Swap Macro + Instant Lunge) kicks at 5 and bans at
+  10, `aim-grid` (AimGrid) kicks at 8 and bans at 15, `kill-aura` kicks at 6 and bans at 15, `aim` (MLAimAssist +
+  MLTriggerbot) kicks at 8 and bans at 20, `silent-aim` kicks at 10 and never bans. Each ban sits at 2x or more of
+  what ordinary players reached; there they ban 3 players (two macro users, one player who tripped six checks).
+  Shield Breaker has no group any more (the old one would have banned players who tripped only that check), and
+  AimGrid is no longer counted with the Aim Assist model. Only new configs get these; punishments still ship off.
+
 ## [1.3.0] - 2026-11-30
 
 **Update needed for models v11 and later.** The next Silent Aim model uses the new flick features, which 1.1.0 does

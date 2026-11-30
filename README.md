@@ -96,14 +96,18 @@ use your own ban plugin. **Off by default.**
 punishments:
   enabled: true
   groups:
-    instant-lunge:
-      checks: [Instant Lunge, Swap Macro]
+    macro:
+      checks: [Swap Macro, Instant Lunge]
       at-violations:
-        3:
+        5:
           - "kick %player% Unfair advantage (%check%)"
-        6:
+        10:
           - "ban %player% Unfair advantage (%check%)"
 ```
+
+* **Tuned defaults** – the shipped groups were set by replaying a real server (about 300 players, 19 hours)
+  through the checks: each ban sits well above what any ordinary player there reached. On that server they ban 3
+  players (two macro users and one who tripped six checks) and nobody on ML alerts alone.
 
 * **Groups** – each group adds up its checks' violations (check names, short names like `Instant Lunge`, or `*`).
 * **Any commands** – kick, tempban, a Discord bot command, a broadcast… as many as you like per count.

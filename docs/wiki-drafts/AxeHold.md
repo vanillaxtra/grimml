@@ -29,7 +29,7 @@ axe-hold:
   of: 10
 ```
 
-If you turn it on, use it for alerts only and leave the `shield-breaker` punishment group off. It shares `lunge-rate.alert-cooldown-ms`. `grimml.bypass.axehold` exempts a player.
+If you turn it on, use it for alerts only and do not add it to a punishment group (the default config has none for it: many legit players trip it on real servers). It shares `lunge-rate.alert-cooldown-ms`. `grimml.bypass.axehold` exempts a player.
 
 ### Example alerts
 

@@ -27,7 +27,7 @@ Players do react to the crosshair landing on someone, but human reaction time va
 
 - The alert line comes with the model.
 - `scan.early-alert-z`, `scan.fight-min-windows` and `scan.fight-block-windows` work as for every ML check.
-- `punishments.groups.aim` includes Triggerbot by default. Give it its own group to act on it separately.
+- `punishments.groups.aim` counts MLTriggerbot together with MLAimAssist by default. Give it its own group to act on it separately.
 - `grimml.bypass.mltriggerbot`: never flag a player for this check.
 
 ### Example alerts

@@ -31,7 +31,7 @@ A hand's rotation sits on the sensitivity grid. Its small errors go in both dire
 
 - The alert line comes with the model and cannot be changed in the config.
 - `scan.early-alert-z`, `scan.fight-min-windows` and `scan.fight-block-windows` work as for every ML check (see [Kill Aura](Kill-Aura)).
-- `punishments.groups.aim`: "Aim Assist" counts both MLAimAssist and AimGrid. To act on the ML check alone, list `MLAimAssist`.
+- `punishments.groups.aim` counts MLAimAssist (with MLTriggerbot): kick at 8, ban at 20. AimGrid has its own `aim-grid` group (kick at 8, ban at 15). In `checks`, the short name "Aim Assist" means both MLAimAssist and AimGrid.
 - `grimml.bypass.mlaimassist`: never flag a player for this check. `grimml.bypass.aimgrid` covers the rule check.
 
 ### Example alerts

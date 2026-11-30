@@ -247,38 +247,48 @@ punishments:
   delay-seconds:
     min: 10
     max: 45
+  # The numbers below come from replaying one real server (about 300 players, 19 hours, models v12) through these
+  # checks and counters: "most" is the highest count a player there reached at the default decay. Each ban is
+  # at least 2x what the players there reached, leaving out the few clear outliers (macro users, and one player
+  # who tripped six different checks). On that server they ban 3 players and kick 1 more. Shield Breaker, StunRepeat, SlamRepeat and WebRepeat have no group: many ordinary
+  # players there tripped them, so they are for alerts only.
   groups:
-    # Instant Lunge and Swap Macro never flagged a legit player in testing
-    instant-lunge:
-      checks: [Instant Lunge, Swap Macro]
-      at-violations:
-        3:
-          - "kick %player% Unfair advantage (%check%)"
-        6:
-          - "ban %player% Unfair advantage (%check%)"
-    # Shield Breaker has flagged a few very fast legit players, so it waits longer
-    shield-breaker:
-      checks: [Shield Breaker]
-      at-violations:
-        4:
-          - "kick %player% Unfair advantage (%check%)"
-        8:
-          - "ban %player% Unfair advantage (%check%)"
-    # ML checks: one false flag per fight is possible, so act only on many
-    kill-aura:
-      checks: [Kill Aura]
+    # Swap Macro / Instant Lunge: the same macro timing over and over. Most 18 and 10 (two clear macro users),
+    # then 5, then 2 or less for everyone else.
+    macro:
+      checks: [Swap Macro, Instant Lunge]
       at-violations:
         5:
           - "kick %player% Unfair advantage (%check%)"
-    aim:
-      checks: [Aim Assist, Triggerbot]
+        10:
+          - "ban %player% Unfair advantage (%check%)"
+    # AimGrid: off-grid mouse movement (aim assists). One player reached 48 (and tripped 5 other checks); nobody
+    # else went over 4.
+    aim-grid:
+      checks: [AimGrid]
+      at-violations:
+        8:
+          - "kick %player% Unfair advantage (%check%)"
+        15:
+          - "ban %player% Unfair advantage (%check%)"
+    # ML checks: trained on one cheat client's sessions, so they kick first and ban only on a long run of flagged
+    # fights, far above any real player (15+ flagged fights close together: the count drops by 3 an hour).
+    kill-aura: # most 3
+      checks: [MLKillAura]
       at-violations:
         6:
           - "kick %player% Unfair advantage (%check%)"
-    silent-aim:
-      enabled: false
-      checks: [Silent Aim]
-      decay-per-minute: 0.1
+        15:
+          - "ban %player% Unfair advantage (%check%)"
+    aim: # most 5 (Aim Assist), 2 (Triggerbot)
+      checks: [MLAimAssist, MLTriggerbot]
       at-violations:
         8:
+          - "kick %player% Unfair advantage (%check%)"
+        20:
+          - "ban %player% Unfair advantage (%check%)"
+    silent-aim: # most 6; kicks only
+      checks: [MLSilentAim]
+      at-violations:
+        10:
           - "kick %player% Unfair advantage (%check%)"

@@ -36,7 +36,7 @@ You cannot move the alert line in the config: it comes with each model and chang
 
 - `scan.early-alert-z`: lower (2.0) alerts sooner but adds false flags. `0` turns early alerts off, so fights are only judged per block.
 - `scan.fight-min-windows` and `scan.fight-block-windows`: how much fighting is needed before a fight is judged.
-- `punishments.groups.kill-aura`: commands at a number of violations. One violation is one flagged fight. Keep punishments off until the alerts look right on your server.
+- `punishments.groups.kill-aura`: commands at a number of violations. One violation is one flagged fight. The default kicks at 6 and bans at 15; no player on the real server the defaults were tuned on went over 3.
 - `grimml.bypass.mlkillaura`: never flag a player for this check.
 
 ### Example alerts
