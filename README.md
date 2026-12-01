@@ -1,7 +1,7 @@
 # GrimML
 
 [![Build](https://github.com/vanillaxtra/grimml/actions/workflows/build.yml/badge.svg)](https://github.com/vanillaxtra/grimml/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/vanillaxtra/grimml/releases)
+[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/vanillaxtra/grimml/releases)
 [![Platform](https://img.shields.io/badge/Paper-1.21%2B-purple.svg)](https://papermc.io/)
 [![Java](https://img.shields.io/badge/Java-21%2B-orange.svg)](https://adoptium.net/)
 [![Requires Grim](https://img.shields.io/badge/requires-GrimAC-00bcd4.svg)](https://github.com/GrimAnticheat/Grim)
@@ -11,6 +11,9 @@
 Machine-learning combat checks for **[Grim Anticheat](https://github.com/GrimAnticheat/Grim)**. GrimML catches the
 combat cheats using machine learning models struggle with: **Kill Aura, Aim Assist, Triggerbot, Silent Aim, Instant Lunge and Auto
 Shield Breaker**.
+
+Works with GrimAC and with forks that keep its name and API, such as
+**[LightningGrim](https://modrinth.com/plugin/lightning-grim-anticheat)**. Install one of them, not both.
 
 # 🧠 What It Detects
 

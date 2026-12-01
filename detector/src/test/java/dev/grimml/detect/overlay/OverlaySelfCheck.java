@@ -50,19 +50,19 @@ public final class OverlaySelfCheck {
         check(l.prune(t + 7000 + KEEP + 1, KEEP, LIVE), "all pruned after keep");
 
         // rendering: MiniMessage tags filled in, one JSON component with a line per check
-        var s = new Overlay.Settings(true, 0.55f, 0.8f, 4, KEEP, true, false, 0x40000000,
+        var s = new OverlaySettings(true, 0.55f, 0.8f, 4, KEEP, true, false, 0x40000000,
                 "<red><check></red> <white><confidence>%</white> <gray><flagged>/<windows>",
                 "<yellow><check></yellow> <white><confidence>%</white> <gray><flagged>/<windows>",
                 "<red><check></red> <white><confidence>%</white> <gray>x<count>");
-        Overlay o = new Overlay(s, id -> null, id -> null, c -> c.equals("MLKillAura") ? "Kill <Aura>" : c, () -> 1);
-        String json = o.render(List.of(
+        java.util.function.Function<String, String> friendly = c -> c.equals("MLKillAura") ? "Kill <Aura>" : c;
+        String json = OverlayText.render(List.of(
                 new OverlayLines.Line(OverlayLines.Kind.FLAGGED, "MLKillAura", 0.74, 12, 30, 1),
-                new OverlayLines.Line(OverlayLines.Kind.RULE, "SwapOrder", 1.0, -1, -1, 2)), s);
+                new OverlayLines.Line(OverlayLines.Kind.RULE, "SwapOrder", 1.0, -1, -1, 2)), s, friendly);
         var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(
                 net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().deserialize(json));
         check(plain.equals("Kill <Aura> 74% 12/30\nSwapOrder 100% x2"), "rendered text: " + plain);
         check(json.contains("red") && json.contains("gray"), "colours kept: " + json);
-        check(o.render(List.of(), s) == null, "nothing to show renders null");
+        check(OverlayText.render(List.of(), s, friendly) == null, "nothing to show renders null");
         System.out.println("overlay: all checks passed");
     }
 

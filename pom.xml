@@ -7,7 +7,7 @@
     <!-- Build both plugins with `mvn package` from here. Each module is self-contained (no inherited config). -->
     <groupId>dev.grimml</groupId>
     <artifactId>grimml-parent</artifactId>
-    <version>1.3.0</version>
+    <version>1.3.1</version>
     <packaging>pom</packaging>
 
     <modules>

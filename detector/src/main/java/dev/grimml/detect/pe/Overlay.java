@@ -1,4 +1,4 @@
-package dev.grimml.detect.overlay;
+package dev.grimml.detect.pe;
 
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
@@ -15,11 +15,10 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
-import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import dev.grimml.detect.overlay.OverlayLines;
+import dev.grimml.detect.overlay.OverlaySettings;
+import dev.grimml.detect.overlay.OverlayText;
+import dev.grimml.detect.overlay.OverlayView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,12 +46,7 @@ import java.util.function.IntSupplier;
  *
  * Text display metadata indices are the 1.20.2 - 1.21.x layout (UNVERIFIED on 26.x).
  */
-public final class Overlay extends PacketListenerAbstract {
-
-    public record Settings(boolean enabled, float height, float scale, int maxLines, long keepMs, boolean showWatching,
-                           boolean seeThrough, int background, String flagged, String watching, String rule) {
-        public static final long LIVE_KEEP_MS = 30_000L;
-    }
+public final class Overlay extends PacketListenerAbstract implements OverlayView {
 
     // the hologram of one target player
     private static final class Holo {
@@ -85,8 +79,6 @@ public final class Overlay extends PacketListenerAbstract {
         }
     }
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
-
     private final Map<UUID, OverlayLines> lines = new ConcurrentHashMap<>();
     private final Map<UUID, Holo> holos = new ConcurrentHashMap<>();
     private final Map<Integer, Holo> holoByEntity = new ConcurrentHashMap<>();
@@ -96,9 +88,9 @@ public final class Overlay extends PacketListenerAbstract {
     private final Function<UUID, Integer> entityIdOf;    // target uuid -> entity id, or null if offline
     private final Function<String, String> friendly;
     private final IntSupplier nextEntityId;
-    private volatile Settings settings;
+    private volatile OverlaySettings settings;
 
-    public Overlay(Settings settings, Function<UUID, Integer> entityIdOf, Function<UUID, double[]> position,
+    public Overlay(OverlaySettings settings, Function<UUID, Integer> entityIdOf, Function<UUID, double[]> position,
                    Function<String, String> friendly, IntSupplier nextEntityId) {
         super(PacketListenerPriority.HIGHEST); // after other plugins changed passengers/destroys, before MONITOR
         this.settings = settings;
@@ -109,7 +101,8 @@ public final class Overlay extends PacketListenerAbstract {
     }
 
     // new settings: every hologram is spawned again with them (height, scale, background), text on the next refresh
-    public void settings(Settings s) {
+    @Override
+    public void settings(OverlaySettings s) {
         this.settings = s;
         for (Viewer v : viewers.values()) {
             ChannelHelper.runInEventLoop(v.user.getChannel(), () -> {
@@ -125,6 +118,7 @@ public final class Overlay extends PacketListenerAbstract {
 
     // ---- data from the scanner (scan thread) ----
 
+    @Override
     public void alert(UUID target, String check, double confidence, int flagged, int windows) {
         if (settings.enabled()) {
             lines.computeIfAbsent(target, k -> new OverlayLines())
@@ -132,6 +126,7 @@ public final class Overlay extends PacketListenerAbstract {
         }
     }
 
+    @Override
     public void live(UUID target, String check, int windows, int flagged, double mean) {
         if (!settings.enabled()) {
             return;
@@ -143,15 +138,17 @@ public final class Overlay extends PacketListenerAbstract {
     }
 
     // renders every target's text and pushes the changes to viewers (scan thread, every scan)
+    @Override
     public void refresh() {
-        Settings s = settings;
+        OverlaySettings s = settings;
         long now = System.currentTimeMillis();
         for (var e : lines.entrySet()) {
             UUID target = e.getKey();
             OverlayLines l = e.getValue();
             String json = null;
-            if (s.enabled() && !l.prune(now, s.keepMs(), Settings.LIVE_KEEP_MS)) {
-                json = render(l.lines(now, s.keepMs(), Settings.LIVE_KEEP_MS, s.showWatching(), s.maxLines()), s);
+            if (s.enabled() && !l.prune(now, s.keepMs(), OverlaySettings.LIVE_KEEP_MS)) {
+                json = OverlayText.render(l.lines(now, s.keepMs(), OverlaySettings.LIVE_KEEP_MS, s.showWatching(),
+                        s.maxLines()), s, friendly);
             }
             if (json == null) {
                 lines.remove(target, l);
@@ -176,31 +173,8 @@ public final class Overlay extends PacketListenerAbstract {
         }
     }
 
-    // MiniMessage lines -> one JSON component, or null when there is nothing to show
-    String render(List<OverlayLines.Line> ls, Settings s) {
-        if (ls.isEmpty()) {
-            return null;
-        }
-        List<Component> parts = new ArrayList<>();
-        for (OverlayLines.Line l : ls) {
-            String fmt = switch (l.kind()) {
-                case FLAGGED -> s.flagged();
-                case WATCHING -> s.watching();
-                case RULE -> s.rule();
-            };
-            TagResolver tags = TagResolver.resolver(
-                    Placeholder.unparsed("check", friendly.apply(l.check())),
-                    Placeholder.unparsed("confidence", String.valueOf(Math.round(l.confidence() * 100))),
-                    Placeholder.unparsed("flagged", String.valueOf(Math.max(0, l.flagged()))),
-                    Placeholder.unparsed("windows", String.valueOf(Math.max(0, l.windows()))),
-                    Placeholder.unparsed("count", String.valueOf(l.count())));
-            parts.add(MM.deserialize(fmt, tags));
-        }
-        return GsonComponentSerializer.gson().serialize(Component.join(
-                net.kyori.adventure.text.JoinConfiguration.newlines(), parts));
-    }
-
     // a target left: their hologram goes away for everyone
+    @Override
     public void forgetTarget(UUID target) {
         lines.remove(target);
         remove(target);
@@ -218,6 +192,7 @@ public final class Overlay extends PacketListenerAbstract {
     // ---- viewers (main thread) ----
 
     // turns a viewer's overlay on or off; returns the new state
+    @Override
     public boolean toggle(UUID viewer) {
         boolean now = !on.remove(viewer);
         if (now) {
@@ -237,23 +212,27 @@ public final class Overlay extends PacketListenerAbstract {
         return now;
     }
 
+    @Override
     public boolean isOn(UUID viewer) {
         return on.contains(viewer);
     }
 
     // a viewer lost the permission
+    @Override
     public void turnOff(UUID viewer) {
         if (on.contains(viewer)) {
             toggle(viewer);
         }
     }
 
+    @Override
     public void viewerQuit(UUID viewer) {
         on.remove(viewer);
         viewers.remove(viewer);
     }
 
     // plugin disabled: take every hologram out of every client
+    @Override
     public void shutdown() {
         on.clear();
         for (Viewer v : viewers.values()) {
@@ -314,7 +293,7 @@ public final class Overlay extends PacketListenerAbstract {
 
     // spawns the hologram and seats it on the target (caller holds the viewer lock, on the event loop)
     private void mount(Viewer v, Holo h, String json) {
-        Settings s = settings;
+        OverlaySettings s = settings;
         double[] pos = v.spawnPos.get(h.targetEntity);
         double[] live = position.apply(h.target);
         if (live != null) {

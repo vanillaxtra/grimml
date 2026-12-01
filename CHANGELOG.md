@@ -7,6 +7,25 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-01
+
+### Fixed
+
+- **GrimML would not start on GrimAC 2.3.75.** It failed at load with `NoClassDefFoundError:
+  ac/grim/grimac/shaded/com/github/retrooper/packetevents/event/PacketListenerCommon`, because GrimAC 2.3.75 moved its
+  bundled PacketEvents to `ac.grim.grimac.shaded.packetevents`. GrimML now finds the package at startup (see below)
+  and, if it finds none, turns itself off with a readable message instead of a class-loading error.
+
+### Added
+
+- **LightningGrim support.** GrimML now runs on [LightningGrim](https://modrinth.com/plugin/lightning-grim-anticheat)
+  2.3.75+, the GrimAC fork that keeps Grim's plugin name and API. Grim bundles PacketEvents under its own package, and
+  that package changed in 2.3.75 (GrimAC and LightningGrim both ship the new one). GrimML used to fix one package at
+  build time, so it would not start on these builds. Now it finds the right package at startup and logs which one it
+  uses, so one jar works on GrimAC 2.3.74 and older, on 2.3.75 and newer, and on Grim builds that use the separate
+  packetevents plugin. When Grim bundles PacketEvents and the packetevents plugin is installed too, GrimML hooks Grim's
+  copy.
+
 ### Changed
 
 - **Default punishment groups tuned on a real server.** Replaying one server (about 300 players, 19 hours) through
@@ -140,6 +159,7 @@ First public release.
 - The ML checks are in beta and have flagged legit players on servers unlike the training data (other clients,
   versions and play styles). Use their alerts to decide who to watch; keep punishments for them off.
 
-[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/vanillaxtra/grimml/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/vanillaxtra/grimml/compare/v1.1.0...v1.3.0
 [1.1.0]: https://github.com/vanillaxtra/grimml/releases/tag/v1.1.0

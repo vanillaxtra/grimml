@@ -1,7 +1,5 @@
 package dev.grimml.detect;
 
-import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import dev.grimml.detect.grim.GrimBridge;
 import dev.grimml.detect.grim.Punishments;
 import dev.grimml.detect.history.AlertHistory;
@@ -10,7 +8,8 @@ import dev.grimml.detect.model.ModelSet;
 import dev.grimml.detect.model.ModelStore;
 import dev.grimml.detect.model.ModuleModel;
 import dev.grimml.detect.scan.Scanner;
-import dev.grimml.detect.track.PacketTap;
+import dev.grimml.detect.packets.PacketBridge;
+import dev.grimml.detect.packets.PacketLoader;
 import dev.grimml.detect.track.PlayerTrack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -69,8 +68,8 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private dev.grimml.detect.update.UpdateChecker updateChecker;
     private GrimBridge grim;
     private Scanner scanner;
-    private PacketListenerCommon tap;
-    private dev.grimml.detect.overlay.Overlay overlay;
+    private PacketBridge packets;
+    private dev.grimml.detect.overlay.OverlayView overlay;
     private AlertHistory history;
     private Telemetry telemetry; // null if its folder could not be made
     private ScheduledExecutorService scanExec;
@@ -81,6 +80,15 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     public void onEnable() {
         saveDefaultConfig();
         checkConfigVersion();
+        try {
+            var loaded = PacketLoader.load(getClassLoader());
+            packets = loaded.bridge();
+            getLogger().info("Using the PacketEvents inside " + grimName() + " (" + loaded.packetEventsPackage() + ")");
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            getLogger().severe("Could not hook PacketEvents in " + grimName() + ", so GrimML is turning itself off: " + e);
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
         frameCap = Math.max(32, getConfig().getInt("window.frames", 160));
 
         store = new ModelStore(getDataFolder().toPath().resolve("models"), getLogger());
@@ -113,7 +121,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 grim.prunePunishments(System.currentTimeMillis());
             }
         }, 1200L, 1200L);
-        overlay = new dev.grimml.detect.overlay.Overlay(overlaySettings(),
+        overlay = packets.overlay(overlaySettings(),
                 id -> {
                     PlayerTrack t = tracks.get(id);
                     return t == null ? null : t.entityId;
@@ -185,8 +193,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         Bukkit.getScheduler().runTaskTimer(this, this::sample, 2L, 2L);
         hookGrimTransactions();
 
-        tap = PacketEvents.getAPI().getEventManager().registerListener(new PacketTap(tracks, () -> tick));
-        PacketEvents.getAPI().getEventManager().registerListener(overlay);
+        packets.listen(tracks, () -> tick);
 
         scanExec = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "GrimML-scan"));
         long every = Math.max(500L, getConfig().getLong("scan.interval-ms", 2000L));
@@ -206,6 +213,12 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         setupMetrics();
     }
 
+    // "GrimAC 2.3.75-71f4e44": LightningGrim and other forks keep the GrimAC plugin name, the version tells them apart
+    private String grimName() {
+        var g = Bukkit.getPluginManager().getPlugin("GrimAC");
+        return g == null ? "GrimAC" : "GrimAC " + g.getPluginMeta().getVersion();
+    }
+
     private void checkConfigVersion() {
         int have = getConfig().getInt("config-version", 0);
         if (have < CONFIG_VERSION) {
@@ -220,11 +233,10 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
     @Override
     public void onDisable() {
-        if (tap != null) {
-            PacketEvents.getAPI().getEventManager().unregisterListener(tap);
+        if (packets != null) {
+            packets.stop();
         }
         if (overlay != null) {
-            PacketEvents.getAPI().getEventManager().unregisterListener(overlay);
             overlay.shutdown();
         }
         if (scanExec != null) {
@@ -330,7 +342,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     }
 
     // the overlay section (MiniMessage line formats)
-    private dev.grimml.detect.overlay.Overlay.Settings overlaySettings() {
+    private dev.grimml.detect.overlay.OverlaySettings overlaySettings() {
         var c = getConfig();
         int bg;
         try {
@@ -339,7 +351,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
             getLogger().warning("overlay.background must be an ARGB hex colour like 40000000");
             bg = 0x40000000;
         }
-        return new dev.grimml.detect.overlay.Overlay.Settings(c.getBoolean("overlay.enabled", true),
+        return new dev.grimml.detect.overlay.OverlaySettings(c.getBoolean("overlay.enabled", true),
                 (float) c.getDouble("overlay.height", 0.55), (float) c.getDouble("overlay.scale", 0.8),
                 Math.max(1, c.getInt("overlay.max-lines", 4)),
                 Math.max(1L, c.getLong("overlay.keep-minutes", 5L)) * 60_000L,

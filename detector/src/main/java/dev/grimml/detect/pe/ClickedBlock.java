@@ -1,4 +1,4 @@
-package dev.grimml.detect.track;
+package dev.grimml.detect.pe;
 
 import ac.grim.grimac.api.GrimUser;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;

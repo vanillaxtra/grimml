@@ -5,9 +5,12 @@ api-version: '1.21'
 description: Machine-learning combat checks for Grim Anticheat
 authors: [grimml]
 website: https://github.com/vanillaxtra/grimml
-# PacketEvents comes from inside GrimAC (references are relocated at build time), so Grim is the only dependency
+# PacketEvents comes from inside GrimAC (or LightningGrim, which keeps the GrimAC name), found at startup by PacketLoader
 depend:
   - GrimAC
+# only for Grim builds made without PacketEvents inside (they need the packetevents plugin)
+softdepend:
+  - packetevents
 commands:
   grimml:
     description: GrimML alerts, status, reload and model update
