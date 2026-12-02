@@ -69,9 +69,14 @@ const SUMS = new Set(['flkN', 'flkOver', 'flkUnder', 'flkOn', 'flkEnd', 'jitS', 
   'preN', 'preOn', 'preErrS', 'strS', 'fightT', 'holdS', 'holdN', 'cw', 'ccw', 'distS', 'distN', 'hdS', 'hdN', 'kbN',
   'jrS', 'jrN', 'wtS', 'wtN', 'swapN', 'keyN', 'scrollN', 'offN', 'lN', 'rN',
   'dmgOut', 'dmgIn', 'hitsOut', 'kills', 'deaths', 'hitsToKill', 'firstN', 'firstWon', 'comboS', 'comboN', 'pops',
-  'retotS', 'retotN', 'retotMiss', 'pearlN', 'pearlHurtS', 'pearlHurtN', 'gapN', 'gapHpS', 'gapHurtS', 'gapHurtN']);
+  'retotS', 'retotN', 'retotMiss', 'pearlN', 'pearlHurtS', 'pearlHurtN', 'gapN', 'gapHpS', 'gapHurtS', 'gapHurtN',
+  // crosshair -> hit with the opponent within 3 blocks: ms sum, squares, hits, and a 50 ms histogram r3h0..r3h15
+  'r3S', 'r3Q', 'r3N', ...Array.from({ length: 16 }, (_, i) => 'r3h' + i)]);
 // shown numbers from the sums: [top, bottom, multiplier]; bottom can be a list (added up)
 const DERIVED = {
+  // crosshair on the opponent within 3 blocks -> the hit. Replaces the model feature's number (which counts from the
+  // crosshair landing at any distance) wherever a plugin sends it; older plugins keep the feature's.
+  reactMs: ['r3S', 'r3N', 1],
   flickOver: ['flkOver', 'flkN', 1],          // flicks that went past the opponent
   flickUnder: ['flkUnder', 'flkN', 1],        // flicks that stopped short
   flickEnd: ['flkEnd', 'flkN', 1],            // where flicks stop, degrees (+ past, - short)
@@ -112,6 +117,8 @@ const REACT_BINS = 16; // 0..15+ ticks (50 ms each)
 const CPS_BINS = 21;   // 0..20+
 // window stats also shown per fight in the recent-fights table (their mean over the fight's windows)
 const FIGHT_STATS = ['reactMs', 'onTarget', 'cps', 'snap', 'flick', 'shieldMs'];
+// derived per-fight numbers for the recent-fights table (reactMs here is the 3-block one and wins over the feature's)
+const FIGHT_DERIVED = ['reactMs', 'combo', 'dmgRatio', 'switchMs', 'flickOver'];
 
 function dayOf(t) {
   return new Date(t * 1000).toISOString().slice(0, 10);
@@ -210,7 +217,7 @@ function addSum(prof, o, col) {
     for (const v of o.sv.slice(0, 60)) if (Number.isFinite(v) && v >= 0 && v <= 200) d.sens = addTo(d.sens, SENS_BINS, Math.round(v * 2), 1);
   }
   const x = ps.x || {};
-  for (const [k, v] of Object.entries(derive(x))) if (['combo', 'dmgRatio', 'switchMs', 'flickOver'].includes(k)) st[k] = v.mean;
+  for (const [k, v] of Object.entries(derive(x))) if (FIGHT_DERIVED.includes(k)) st[k] = v.mean;
   if (x.kills) st.kills = x.kills;
   if (x.deaths) st.deaths = x.deaths;
   return st;
@@ -302,6 +309,12 @@ function style(prof, from) {
     stats[k] = { mean: round(mean), sd: round(Math.sqrt(Math.max(0, a.q / a.w - mean * mean))), w: round(a.w, 1) };
   }
   Object.assign(stats, derive(y || {}, comboMax));
+  // crosshair -> hit within 3 blocks: per-hit spread and histogram, in place of the per-window feature's
+  if (y && y.r3N > 0) {
+    const m = y.r3S / y.r3N;
+    stats.reactMs.sd = round(Math.sqrt(Math.max(0, (y.r3Q || 0) / y.r3N - m * m)));
+    react = Array.from({ length: REACT_BINS }, (_, i) => y['r3h' + i] || 0);
+  }
   const r = (arr) => (arr ? arr.map((v) => round(v, 2)) : null);
   const hits = (prof.hits || []).filter(([t]) => dayOf(t) >= from).map(([, hx, hy]) => [hx, hy]);
   const layout = Object.entries(layouts).sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -316,7 +329,7 @@ function style(prof, from) {
     sensOut = { pct: m.pct, share: round(near / all, 3), windows: round(all, 1), days: sensDays,
       bins: trimBins(sens) };
   }
-  return { stats, react: r(react), cps: r(cpsH), z: r(z), hits, turn: r(ts), gapL: r(gl), gapR: r(gr), slots: r(hb),
+  return { stats, react: r(react), react3: !!(y && y.r3N > 0), cps: r(cpsH), z: r(z), hits, turn: r(ts), gapL: r(gl), gapR: r(gr), slots: r(hb),
     layout, sens: sensOut };
 }
 
@@ -472,7 +485,7 @@ function create({ dataDir, log = console.log }) {
       f.st = {};
       for (const k of Object.keys(pf.s)) f.st[k] = round(pf.s[k] / pf.n[k]);
       for (const [k, v] of Object.entries(derive(pf.x))) {
-        if (['combo', 'dmgRatio', 'switchMs', 'flickOver'].includes(k)) f.st[k] = v.mean;
+        if (FIGHT_DERIVED.includes(k)) f.st[k] = v.mean;
       }
       if (pf.x.kills) f.st.kills = pf.x.kills;
       if (pf.x.deaths) f.st.deaths = pf.x.deaths;

@@ -181,7 +181,7 @@ async function openPlayer(p) {
 // how each number reads: group, label, unit, decimals, pct (stored as 0..1), what it means
 const GROUPS = ['Aim', 'Movement', 'Clicking and hotbar', 'Fights', 'Items'];
 const STATS = {
-  reactMs: { g: 'Aim', label: 'Crosshair → hit', unit: 'ms', d: 0, help: 'Time from the crosshair landing on the opponent to the hit, per 10 s window. Very low and very steady is what a triggerbot looks like.' },
+  reactMs: { g: 'Aim', label: 'Crosshair → hit', unit: 'ms', d: 0, help: 'Time from the crosshair being on the opponent within 3 blocks (in reach) to the hit. It starts when both are true, so walking up while aiming at them does not count. Very low and very steady is what a triggerbot looks like.' },
   reactSdMs: { g: 'Aim', label: 'Hit timing spread', unit: 'ms', d: 0, help: 'How much that time varies inside a window. Humans wobble; a macro or triggerbot is near 0.' },
   onTarget: { g: 'Aim', label: 'Hits on target', unit: '%', d: 0, pct: true, help: 'Hits where the crosshair was actually on the opponent’s hitbox.' },
   aimErr: { g: 'Aim', label: 'Aim error', unit: '°', d: 1, help: 'Median angle between the crosshair and the opponent’s centre, sideways, while fighting.' },
@@ -571,19 +571,24 @@ function breakdown(pts, off, total, what) {
 function reactCard(play) {
   const card = el('div', { class: 'card' });
   const st = play.stats.reactMs;
-  const sd = play.stats.reactSdMs;
   const on = play.stats.onTarget;
+  // newer plugins: per hit, counted from the crosshair being on them within 3 blocks; older: per window, any distance
+  const r3 = play.react3;
+  const sd = r3 ? (st && st.sd != null ? { mean: st.sd } : null) : play.stats.reactSdMs;
   card.append(el('h3', null, el('span', { text: 'Crosshair → hit' }),
-    el('span', { class: 'dim num', text: st ? Math.round(st.mean) + ' ms avg' + (sd ? ' · ±' + Math.round(sd.mean) + ' ms in a window' : '') : '' })),
-  el('div', { class: 'sub', text: 'How long the crosshair was on the opponent before each hit, per 10 s window' + (on ? ' · ' + Math.round(on.mean * 100) + '% of hits on target' : '') }));
+    el('span', { class: 'dim num', text: st ? Math.round(st.mean) + ' ms avg' + (sd ? ' · ±' + Math.round(sd.mean) + (r3 ? ' ms' : ' ms in a window') : '') : '' })),
+  el('div', { class: 'sub', text: (r3 ? 'How long the crosshair was on the opponent, within 3 blocks, before each hit'
+    : 'How long the crosshair was on the opponent before each hit, per 10 s window (older plugin: any distance)')
+    + (on ? ' · ' + Math.round(on.mean * 100) + '% of hits on target' : '') }));
   if (!play.react || !sum(play.react)) {
     card.append(el('div', { class: 'empty dim', text: 'No hits with the crosshair on target yet.' }));
     return card;
   }
   const labels = play.react.map((_, i) => (i === play.react.length - 1 ? i * 50 + '+' : String(i * 50)));
   card.append(bars(play.react, labels, 'ms', (i, v, tot) => [tipTitle(labels[i] + ' ms' + (i < play.react.length - 1 ? ' – ' + (i * 50 + 49) + ' ms' : '')),
-    tipRow('windows', (100 * v / tot).toFixed(1) + '%'),
-    i === 0 ? tipNote('Hit on the same tick the crosshair arrived: rare for people, common for triggerbots.') : null], st && st.p50 != null ? st.p50 / 50 : null));
+    tipRow(r3 ? 'hits' : 'windows', (100 * v / tot).toFixed(1) + '%'),
+    i === 0 ? tipNote(r3 ? 'Hit on the same tick the crosshair was on them in reach: rare for people, common for triggerbots.'
+      : 'Hit on the same tick the crosshair arrived: rare for people, common for triggerbots.') : null], st && st.p50 != null ? st.p50 / 50 : null));
   return card;
 }
 

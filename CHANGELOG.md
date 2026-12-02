@@ -7,6 +7,14 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+### Changed
+
+- **Profile page: crosshair → hit is now a reaction time within reach.** It counts from the moment the opponent became
+  hittable (crosshair on them *and* within 3 blocks of their hitbox) to the hit, so walking up while aiming at someone
+  no longer reads as a slow reaction, and hits while already tracking them (no new reaction) are left out. Fight
+  windows carry it as play-style sums (`r3S`, `r3Q`, `r3N`, `r3h0`–`r3h15`); not a model input, so the models and
+  `trig_entry_to_click_ticks_*` are unchanged. Profiles from older plugins keep showing the old per-window number.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed

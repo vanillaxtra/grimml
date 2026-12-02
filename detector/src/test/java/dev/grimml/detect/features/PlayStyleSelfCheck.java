@@ -16,6 +16,7 @@ public final class PlayStyleSelfCheck {
         sensitivity();
         flick();
         events();
+        reaction();
         pvp();
         System.out.println("play style self-check ok");
     }
@@ -101,6 +102,55 @@ public final class PlayStyleSelfCheck {
         PlayStyle.Result late = PlayStyle.compute(w, 105);
         check(late.x.get("swN") == 1 && late.x.get("swapN") == null && late.x.get("rN") == 3,
                 "only new: the switch (tick 108) and 3 clicks: " + late.x);
+    }
+
+    // crosshair -> hit counts only the time the opponent was within 3 blocks: aimed at them the whole time from 5
+    // blocks out, they step in at tick 110 and get hit at 115 = 250 ms (from the crosshair landing it would be 750)
+    private static void reaction() {
+        Window4 w = window(20);
+        for (int i = 0; i < 20; i++) {
+            w.oppDz[i] = i < 10 ? 5000 : 2500;
+        }
+        attack(w, 115, 0, 5);
+        attack(w, 117, 0, 5); // still on them since 110: tracking, not a new reaction
+        PlayStyle.Result r = PlayStyle.compute(w, Integer.MIN_VALUE);
+        check(r.x.get("r3N") == 1 && r.x.get("r3S") == 250 && r.x.get("r3h5") == 1,
+                "in reach from tick 110, the second hit left out: " + r.x);
+        // look away and back: the next hit is a new reaction
+        Window4 again = window(20);
+        for (int i = 0; i < 20; i++) {
+            again.oppDz[i] = 2500;
+            again.yawExact[i] = (i >= 3 && i < 8) || i >= 12 ? 0 : 40; // on 103-107, off, on again from 112
+        }
+        attack(again, 105, 0, 5);
+        attack(again, 113, 0, 5);
+        PlayStyle.Result ra = PlayStyle.compute(again, Integer.MIN_VALUE);
+        check(ra.x.get("r3N") == 2 && ra.x.get("r3S") == 100 + 50, "two reactions, 100 and 50 ms: " + ra.x);
+        // a hit with the crosshair off them is not counted; out of reach is not counted
+        Window4 off = window(20);
+        for (int i = 0; i < 20; i++) {
+            off.oppDz[i] = 2500;
+            off.yawExact[i] = i >= 12 ? 0 : 40; // lands on them at tick 112
+        }
+        attack(off, 111, 0, 5);  // still 40 degrees off
+        attack(off, 116, 0, 5);  // 4 ticks after landing
+        Window4 far = window(20); // 3.5 blocks ahead: 3.2 from the eye to their hitbox, out of reach
+        for (int i = 0; i < 20; i++) {
+            far.oppDz[i] = 3500;
+        }
+        attack(far, 110, 0, 5);
+        Window4 edge = window(20); // 3.25 blocks ahead: 2.95 to their hitbox, a hit at the edge of reach counts
+        for (int i = 0; i < 20; i++) {
+            edge.oppDz[i] = 3250;
+            edge.yawExact[i] = i >= 5 ? 0 : 40;
+        }
+        attack(edge, 110, 0, 5);
+        check(PlayStyle.compute(edge, Integer.MIN_VALUE).x.get("r3N") == 1, "edge of reach counted");
+        PlayStyle.Result o = PlayStyle.compute(off, Integer.MIN_VALUE);
+        check(o.x.get("r3N") == 1 && o.x.get("r3S") == 200, "only the hit on them: " + o.x);
+        check(!PlayStyle.compute(far, Integer.MIN_VALUE).x.containsKey("r3N"), "out of reach not counted");
+        // only new hits count, like every other play-style number
+        check(!PlayStyle.compute(w, 117).x.containsKey("r3N"), "already counted");
     }
 
     private static void attack(Window4 w, int tick, long nanos, int target) {

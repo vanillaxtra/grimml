@@ -64,6 +64,7 @@ public final class PlayStyle {
         PlayStyle p = new PlayStyle(w, fromTick);
         p.sensitivity();
         p.aim();
+        p.reaction();
         p.movement();
         p.events();
         p.clicks();
@@ -250,6 +251,67 @@ public final class PlayStyle {
                     r.add("preOn", 1);
                 }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- crosshair -> hit within reach
+
+    static final double REACH = 3.0, HALF_WIDTH = 0.3, EYE = 1.62, EYE_SNEAK = 1.27;
+    public static final int REACT_BINS = 16; // 50 ms bins, 0..15+ ticks
+
+    // the crosshair is on the opponent's hitbox and they are in reach: within REACH blocks from the eye to the nearest
+    // point of their hitbox (0.6 wide, 1.8 tall), the way the game measures reach
+    private boolean onInReach(int i) {
+        if (!w.hasOpp[i] || !w.hasRot[i]) {
+            return false;
+        }
+        double dx = w.oppDx[i] / 1000.0, dz = w.oppDz[i] / 1000.0;
+        double eye = (w.flags[i] & Window4.F_SNEAK) != 0 ? EYE_SNEAK : EYE;
+        double feet = w.oppDy[i] / 1000.0 - eye; // their feet relative to the eye
+        double nx = Math.max(0, Math.abs(dx) - HALF_WIDTH), nz = Math.max(0, Math.abs(dz) - HALF_WIDTH);
+        double ny = feet > 0 ? feet : Math.max(0, -(feet + 1.8));
+        if (nx * nx + ny * ny + nz * nz > REACH * REACH) {
+            return false;
+        }
+        double dy = feet + 0.9, dist = Math.sqrt(dx * dx + dy * dy + dz * dz); // to their body centre
+        double e = Schema4Features.wrap((double) w.yawExact[i] - Math.toDegrees(Math.atan2(-dx, dz)));
+        return Math.abs(e) <= Math.toDegrees(Math.atan2(HALF_WIDTH, Math.max(dist, 0.1)));
+    }
+
+    // Reaction speed: for each hit that follows the opponent becoming hittable (crosshair on them, in reach), how long
+    // that took. The clock starts at whichever came last, the crosshair landing on them or them coming within reach,
+    // so tracking someone from further away and hitting as they step in does not count as a slow reaction
+    // (trig_entry_to_click_ticks, the model input, counts from the crosshair landing at any distance). Hits in the
+    // same on-target stretch as an earlier hit are tracking, not reacting, and are left out, as are stretches that
+    // began before the window (their start is unknown). "r3S"/"r3Q" ms sums, "r3N" hits, "r3h<ticks>" 50 ms bins.
+    private void reaction() {
+        int lastHit = Integer.MIN_VALUE;
+        for (int e = 0; e < w.m; e++) {
+            if (w.eType[e] != Window4.ATTACK || (w.eG[e] & 0xFF) != 1) {
+                continue;
+            }
+            int prev = lastHit;
+            lastHit = w.eTick[e];
+            if (!isNew(w.eTick[e])) {
+                continue;
+            }
+            int k = frameAt(w.eTick[e]);
+            if (k < 0 || !onInReach(k)) {
+                continue;
+            }
+            int j = k;
+            while (j > 0 && w.tick[j] - w.tick[j - 1] <= 2 && onInReach(j - 1)) {
+                j--;
+            }
+            if (j == 0 || prev >= w.tick[j]) {
+                continue; // began before the window, or already hit in this stretch
+            }
+            int ticks = w.tick[k] - w.tick[j];
+            double ms = ticks * 50.0;
+            r.add("r3N", 1);
+            r.add("r3S", ms);
+            r.add("r3Q", ms * ms);
+            r.add("r3h" + Math.min(REACT_BINS - 1, ticks), 1);
         }
     }
 
