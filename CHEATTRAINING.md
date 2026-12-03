@@ -177,6 +177,7 @@ This is where i can keep track of the different clients i have run cheats on and
 | 28/11/26 | Killaura | ALL:0 | 8:19 | mbde1d9a4 | notauthorised | bot2 | 4 |
 |  |  |  |  |  |  |  |  |
 | 28/11/26 | Triggerbot | RANDOMISATION:NORMAL MOUSE_OVER_DELAY_MIN_MS:0 MOUSE_OVER_DELAY_MAX_MS:100 | 8:36 | m32255cf7 | notauthorised | bot2 | 4 |
+| 28/11/26 | Triggerbot | RANDOMISATION:NORMAL MOUSE_OVER_DELAY_MIN_MS:0 MOUSE_OVER_DELAY_MAX_MS:100 | 5:06 | mb6f7372c | notauthorised | bot2 | 4 |
 
 
 ## MISC
