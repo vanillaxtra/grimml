@@ -293,7 +293,7 @@ This repository also holds the tools used to build the models:
 
 ## Statistics
 
-[![bStats: servers using GrimML](https://bstats.org/signatures/bukkit/grim-ml.svg)](https://bstats.org/plugin/bukkit/grim-ml/34985)
+[![bStats: servers using GrimML](https://bstats.org/signatures/bukkit/grim-ml.svg)](https://bstats.org/plugin/bukkit/grim-ml/35441)
 
 ---
 
