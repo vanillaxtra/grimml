@@ -22,7 +22,7 @@ This is where i can keep track of the different clients i have run cheats on and
 | 24/11/26  | Aim Assist | FOV:120 SPEED:45 SMOOTHING:0 RANDOMNESS:0 ONLY_ON_ROTATE:TRUE | 9:10 | me775aea8 | notauthorised | bot2 | 4 |
 | 03/12/26  | Aim Assist | FOV:90 SPEED:20 SMOOTHING:75 RANDOMNESS:0 ONLY_ON_ROTATE:TRUE | 5:53 | ma70035ca | notauthorised | bot2 | 4 |
 | 03/12/26  | Aim Assist | FOV:90 SPEED:100 SMOOTHING:75 RANDOMNESS:0 ONLY_ON_ROTATE:TRUE | 6:58 | m7884b59f | notauthorised | bot2 | 4 |
-| 03/12/26  | Aim Assist | FOV:90 SPEED:50 SMOOTHING:0 RANDOMNESS:0 ONLY_ON_ROTATE:TRUE | 4:11 | m8955e6ae | eskies | bot2 | 4 |
+| 03/12/26  | Aim Assist | FOV:90 SPEED:50 SMOOTHING:0 RANDOMNESS:0 ONLY_ON_ROTATE:TRUE | 4:11 | m8955e6ae | eskies | notauthorised | 4 |
 |  |  |  |  |  |  |  |  |
 | 02/11/26 | Kill Aura | HUMANIZED:FALSE REACH:3 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 5:25 | m22700b10 | notauthorised | afk alt | 3 |
 | 02/11/26 | Kill Aura | HUMANIZED:TRUE REACH:2.95 MISS_CHANCE:0 COOLDOWN_RANGE_MIN:88 COOLDOWN_RANGE_MAX:100 | 3:57 | mf2dd0754 | notauthorised | afk alt | 3 |
@@ -78,6 +78,7 @@ This is where i can keep track of the different clients i have run cheats on and
 | 24/11/26 | Triggerbot | DELAY_MIN_MS:0 DELAY_MAX_MS:0 MISS_CHANCE:0 COOLDOWN_MIN_PERCENT:88 COOLDOWN_MAX_PERCENT:100 | 8:43 | m3bd5b753 | notauthorised | bot2 | 4 |
 | 24/11/26 | Triggerbot | DELAY_MIN_MS:15 DELAY_MAX_MS:40 MISS_CHANCE:0 COOLDOWN_MIN_PERCENT:88 COOLDOWN_MAX_PERCENT:100 | 9:15| m20c1d5c4 | notauthorised | bot2 | 4 |
 | 03/12/26 | Triggerbot | DELAY_MIN_MS:50 DELAY_MAX_MS:150 MISS_CHANCE:15 COOLDOWN_MIN_PERCENT:90 COOLDOWN_MAX_PERCENT:100 | 5:29 | m3a6ac317 | notauthorised | bot2 | 4 |
+| 03/12/26 | Triggerbot | DELAY_MIN_MS:20 DELAY_MAX_MS:40 MISS_CHANCE:15 COOLDOWN_MIN_PERCENT:90 COOLDOWN_MAX_PERCENT:100 | 5:45 | m2693c4b6 | notauthorised | eskies | 4 |
 |  |  |  |  |  |  |  |  |
 | 02/11/26 | Auto W Tap | CHANCE:100 HOLD_LENGTH_MIN:100 HOLD_LENGTH_MAX:200 REACTION_TIME_MIN:10 REACTION_TIME_MAX:30 | 2:46 | m56635106 | notauthorised | afk alt | 3 |
 |  |  |  |  |  |  |  |  |
