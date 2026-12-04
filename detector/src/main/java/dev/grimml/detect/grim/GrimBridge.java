@@ -148,9 +148,10 @@ public final class GrimBridge {
         }
     }
 
-    // flagged and windows: the fight's counts for ML checks, -1 for rule checks
+    // flagged and windows: the fight's counts for ML checks, -1 for rule checks; strength: Fight.strength for ML
+    // fights (how clearly it cleared the line, 0..1), -1 for rule checks
     public void flag(UUID uuid, String playerName, String checkName, String description, double confidence, String verbose,
-                     int flagged, int windows) {
+                     int flagged, int windows, double strength) {
         Settings s = settings;
         MlCheck check = checks.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>())
                 .computeIfAbsent(checkName, k -> new MlCheck(checkName, description, s.decayPerMinute()));
@@ -170,7 +171,7 @@ public final class GrimBridge {
         }
         long now = System.currentTimeMillis();
         int vl = (int) Math.round(check.flag(now));
-        List<Punishments.Fired> fired = s.punishments().isEmpty() ? List.of() : punish.flag(uuid, checkName, s.punishments(), now);
+        List<Punishments.Fired> fired = s.punishments().isEmpty() ? List.of() : punish.flag(uuid, checkName, s.punishments(), now, strength);
         int pct = (int) Math.round(Math.max(0.0, Math.min(1.0, confidence)) * 100);
         history.accept(new AlertHistory.Entry(now, uuid, playerName, checkName, pct, vl, flagged, windows, null));
 

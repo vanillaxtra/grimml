@@ -37,8 +37,10 @@ the player's recent swaps or hits that matched the cheat's pattern.
   field, footer and timestamp). It posts to Grim's webhook url unless `webhook.url` is set.
 - Punishments (off by default): `punishments.groups` in `config.yml`. Each group lists checks (check names, short
   names such as `Instant Lunge`, or `*`) and console commands to run at violation counts, e.g. kick at 3 and ban at 6.
-  A group adds up the violations of all its checks, which decay over time and survive relogging. One violation = one
-  flagged fight (ML checks) or one alert (rule checks). Every punishment also posts a red "GrimML Punishment" embed to
+  A group adds up the violations of all its checks, which decay over time and survive relogging. A rule-check alert
+  adds 1; a flagged ML fight adds between `punishments.weakest-fight` (default 0.35, when it only just crossed its
+  alert line) and 1 (flagged all the way through), scaling with its flagged share. A group can set its own
+  `weakest-fight`; 1 = every flagged fight adds 1. Every punishment also posts a red "GrimML Punishment" embed to
   the webhook with the commands that ran (`webhook.punishments`). `/grimml status <player>` shows their counts.
 - Kick and ban screen: put `[kick]`, `[ban]` or `[ban 7d]` (s, m, h, d, w) in a group instead of a command. The
   player is removed with GrimML's screen ("Unfair advantage: Kill Aura", when the ban ends, how to appeal), every line

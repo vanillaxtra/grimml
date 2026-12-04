@@ -31,9 +31,10 @@ public final class Scanner implements Runnable {
 
     public interface Sink {
 
-        // an alert; flagged and windows are the fight's counts for ML checks and -1 for rule checks
+        // an alert; flagged and windows are the fight's counts for ML checks and -1 for rule checks;
+        // strength is how clearly an ML fight cleared its alert line (Fight.strength, 0..1), -1 for rule checks
         void flag(UUID player, String checkName, String description, double confidence, String verbose,
-                  int flagged, int windows);
+                  int flagged, int windows, double strength);
 
         // an ML fight in progress after each scored window (for the staff overlay); counts reset when it is judged
         default void live(UUID player, String checkName, int windows, int flagged, double meanScore) {
@@ -320,7 +321,8 @@ public final class Scanner implements Runnable {
         String verbose = String.format("%d of %d fight windows flagged (%.0f%%, alert line %.0f%%)",
                 v.flagged(), v.windows(), v.share() * 100, m.alertShare() * 100);
         flagsRaised.incrementAndGet();
-        sink.flag(id, m.checkName(), m.description(), v.meanScore(), verbose, v.flagged(), v.windows());
+        sink.flag(id, m.checkName(), m.description(), v.meanScore(), verbose, v.flagged(), v.windows(),
+                Fight.strength(v.flagged(), v.windows(), m.alertShare()));
     }
 
     // feeds AimGrid the frames since the last scan (the window holds 8 s, scans run every 2 s)
@@ -340,7 +342,7 @@ public final class Scanner implements Runnable {
             double toward = Math.max(0.0, Math.min(1.0, (1.0 + gr.live.bias()) / 2.0));
             sink.flag(id, GridSettings.CHECK, GridSettings.DESCRIPTION, toward, String.format(
                     "%.0f%% of recent rotation off the mouse grid (their own rate outside fights %.1f%%), %.0f%% of that toward the opponent",
-                    gr.live.offShare() * 100, gr.live.baseline() * 100, toward * 100), -1, -1);
+                    gr.live.offShare() * 100, gr.live.baseline() * 100, toward * 100), -1, -1, -1.0);
         }
     }
 
@@ -401,7 +403,7 @@ public final class Scanner implements Runnable {
                 case 3 -> r.axeShare;
                 default -> co.share[c - 4];
             };
-            sink.flag(id, LungeSettings.CHECKS[c], LungeSettings.DESCRIPTIONS[c], conf, verbose, -1, -1);
+            sink.flag(id, LungeSettings.CHECKS[c], LungeSettings.DESCRIPTIONS[c], conf, verbose, -1, -1, -1.0);
         }
     }
 

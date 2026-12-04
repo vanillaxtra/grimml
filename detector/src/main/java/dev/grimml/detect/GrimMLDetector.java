@@ -49,7 +49,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private int samples;
     private static final int ATTACK_CAP = 2048; // events kept per player (about 60-80 a second in a fight)
     // bump this when config.yml keys are added, renamed or change meaning
-    public static final int CONFIG_VERSION = 5;
+    public static final int CONFIG_VERSION = 6;
 
     private final Map<UUID, PlayerTrack> tracks = new ConcurrentHashMap<>();
     private final Map<Integer, PlayerTrack> byEntity = new ConcurrentHashMap<>();
@@ -138,10 +138,10 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         scanner = new Scanner(tracks, exempt, store::current, new Scanner.Sink() {
             @Override
             public void flag(UUID id, String check, String description, double confidence, String verbose,
-                             int flagged, int windows) {
+                             int flagged, int windows, double strength) {
                 if (!bypasses(id, check)) {
                     grim.flag(id, names.getOrDefault(id, id.toString()), check, description, confidence, verbose,
-                            flagged, windows);
+                            flagged, windows, strength);
                     overlay.alert(id, check, confidence, flagged, windows);
                     if (telemetry != null) {
                         telemetry.alert(id, System.currentTimeMillis(), check, confidence, flagged, windows);
@@ -463,7 +463,9 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 }
                 var at = thresholds(g.getConfigurationSection("at-violations"), "punishments.groups." + name);
                 if (!at.isEmpty() && g.getBoolean("enabled", true)) {
-                    out.add(new Punishments.Group(name, checks, g.getDouble("decay-per-minute", defaultDecay), at));
+                    out.add(new Punishments.Group(name, checks, g.getDouble("decay-per-minute", defaultDecay), at,
+                            weakest(g.getDouble("weakest-fight", ps.getDouble("weakest-fight", 0.35)),
+                                    "punishments.groups." + name + ".weakest-fight")));
                 }
             }
         } else if (ps.isConfigurationSection("at-violations")) {
@@ -471,10 +473,19 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
             if (!at.isEmpty()) {
                 getLogger().info("punishments.at-violations is the old layout: counted over every check together. "
                         + "Move it into punishments.groups (see the default config) to punish per check.");
-                out.add(new Punishments.Group("all", Set.of("*"), defaultDecay, at));
+                out.add(new Punishments.Group("all", Set.of("*"), defaultDecay, at,
+                        weakest(ps.getDouble("weakest-fight", 0.35), "punishments.weakest-fight")));
             }
         }
         return out;
+    }
+
+    // punishments.weakest-fight: 0.05 to 1 (1 = every flagged fight counts 1)
+    private double weakest(double v, String path) {
+        if (v < 0.05 || v > 1.0) {
+            getLogger().warning(path + " must be between 0.05 and 1 (was " + v + "), using " + Math.max(0.05, Math.min(1.0, v)));
+        }
+        return Math.max(0.05, Math.min(1.0, v));
     }
 
     private java.util.TreeMap<Integer, List<String>> thresholds(ConfigurationSection at, String path) {
@@ -1163,7 +1174,10 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 line(sender, "&8 - &7Punishments " + (groups.isEmpty() ? "&coff" : "&a" + groups.size() + " groups"));
                 for (Punishments.Group pg : groups) {
                     line(sender, "&8   - &f" + pg.name() + " &7at &f" + pg.at().keySet().stream().map(String::valueOf)
-                            .collect(java.util.stream.Collectors.joining(", ")) + " &7violations");
+                            .collect(java.util.stream.Collectors.joining(", ")) + " &7violations"
+                            + (pg.weakestFight() < 1.0 && java.util.stream.Stream.of("MLKillAura", "MLAimAssist",
+                                    "MLTriggerbot", "MLSilentAim").anyMatch(pg::covers)
+                                    ? " &8(weakest fight counts &f" + pg.weakestFight() + "&8)" : ""));
                 }
                 if (args.length > 1) {
                     Player target = Bukkit.getPlayerExact(args[1]);

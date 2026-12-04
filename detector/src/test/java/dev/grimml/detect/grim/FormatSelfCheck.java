@@ -76,6 +76,31 @@ public final class FormatSelfCheck {
         // decay 0.5/min: after 6 minutes 4 -> 1, the next violation reaches 2 again and kicks again
         f = pr.flag(id, "LungeRate", groups, t + 4000 + 6 * 60_000);
         check(f.size() == 1 && f.get(0).violations() == 2, "after decay the kick fires again: " + f);
+
+        // weighted ML fights: weakest-fight 0.35, kick at 2, no decay
+        var mlAt = new java.util.TreeMap<Integer, java.util.List<String>>(java.util.Map.of(2, java.util.List.of("kick")));
+        var ka = new Punishments.Group("kill-aura", java.util.Set.of("mlkillaura"), 0.0, mlAt, 0.35);
+        check(Math.abs(ka.weight(0.0) - 0.35) < 1e-9 && Math.abs(ka.weight(1.0) - 1.0) < 1e-9
+                && Math.abs(ka.weight(0.5) - 0.675) < 1e-9 && ka.weight(-1) == 1.0, "weights 0.35 / 0.675 / 1, rule 1");
+        var id2 = java.util.UUID.randomUUID();
+        var kal = java.util.List.of(ka);
+        check(pr.flag(id2, "MLKillAura", kal, t, 0.0).isEmpty(), "weak fight: 0.35");
+        check(pr.flag(id2, "MLKillAura", kal, t + 1, 0.0).isEmpty(), "weak fight: 0.70");
+        check(pr.flag(id2, "MLKillAura", kal, t + 2, 0.0).isEmpty(), "weak fight: 1.05");
+        check(pr.flag(id2, "MLKillAura", kal, t + 3, 0.0).isEmpty(), "weak fight: 1.40 (rounds to 1)");
+        f = pr.flag(id2, "MLKillAura", kal, t + 4, 0.0);
+        check(f.size() == 1 && f.get(0).violations() == 2, "5 weak fights reach 2 (1.75): " + f);
+        var id3 = java.util.UUID.randomUUID();
+        check(pr.flag(id3, "MLKillAura", kal, t, 1.0).isEmpty(), "clear fight: 1");
+        f = pr.flag(id3, "MLKillAura", kal, t + 1, 1.0);
+        check(f.size() == 1 && f.get(0).violations() == 2, "2 clear fights reach 2: " + f);
+        check(new Punishments.Group("x", java.util.Set.of("*"), 0.0, mlAt, 7.0).weakestFight() == 1.0
+                && new Punishments.Group("x", java.util.Set.of("*"), 0.0, mlAt, -1.0).weakestFight() == 0.05,
+                "weakest-fight clamped to 0.05..1");
+        check(dev.grimml.detect.scan.Fight.strength(37, 100, 0.37) == 0.0
+                && dev.grimml.detect.scan.Fight.strength(100, 100, 0.37) == 1.0
+                && Math.abs(dev.grimml.detect.scan.Fight.strength(70, 100, 0.37) - 0.33 / 0.63) < 1e-9
+                && dev.grimml.detect.scan.Fight.strength(10, 100, 0.37) == 0.0, "fight strength from the flagged share");
         var pph = GrimBridge.punishmentPlaceholders(ph, new Punishments.Fired(lunge, 3, at.get(3)));
         check(pph.get("%commands%").equals("ban St<red>eve x3"), "commands placeholder: " + pph.get("%commands%"));
         var pw = new GrimBridge.Webhook(true, "", false, "**GrimML Punishment**", "#FF0000", "", "", "", "", false, false,

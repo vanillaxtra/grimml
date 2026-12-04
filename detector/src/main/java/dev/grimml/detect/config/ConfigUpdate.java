@@ -138,6 +138,12 @@ public final class ConfigUpdate {
             values.remove("alerts.format");
             fixes.add("alerts.format was empty (once meant \"use Grim's format\"): now GrimML's default format");
         }
+        if (from >= 1 && from < 6 && user.isConfigurationSection("punishments.groups")) {
+            notes.add("punishments.weakest-fight (new, 0.35): a flagged ML fight now adds 0.35 to 1 violation by how "
+                    + "clearly it was flagged, so weak flags take up to 3x longer to punish. Your punishment groups were "
+                    + "kept; the new default thresholds (from 9 days of real-server data) are in the bundled config.yml: "
+                    + "macro 5/20, aim-grid 10/25, kill-aura 4/15, aim 5/20, silent-aim kick 8.");
+        }
         if (from < 3 && Boolean.TRUE.equals(values.get("axe-hold.enabled"))) { // default turned off after version 1
             notes.add("axe-hold.enabled is true in your config. It is off by default now, because strong legit players "
                     + "trip it in real duels; consider turning it off.");

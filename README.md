@@ -1,7 +1,7 @@
 # GrimML
 
 [![Build](https://github.com/vanillaxtra/grimml/actions/workflows/build.yml/badge.svg)](https://github.com/vanillaxtra/grimml/actions/workflows/build.yml)
-[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/vanillaxtra/grimml/releases)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/vanillaxtra/grimml/releases)
 [![Platform](https://img.shields.io/badge/Paper-1.21%2B-purple.svg)](https://papermc.io/)
 [![Java](https://img.shields.io/badge/Java-21%2B-orange.svg)](https://adoptium.net/)
 [![Requires Grim](https://img.shields.io/badge/requires-GrimAC-00bcd4.svg)](https://github.com/GrimAnticheat/Grim)
@@ -98,19 +98,24 @@ use your own ban plugin. **Off by default.**
 ```yaml
 punishments:
   enabled: true
+  weakest-fight: 0.35   # a barely-flagged ML fight counts 0.35, a fully flagged one counts 1
   groups:
     macro:
       checks: [Swap Macro, Instant Lunge]
       at-violations:
         5:
-          - "kick %player% Unfair advantage (%check%)"
-        10:
-          - "ban %player% Unfair advantage (%check%)"
+          - "[kick]"
+        20:
+          - "[ban]"
 ```
 
-* **Tuned defaults** – the shipped groups were set by replaying a real server (about 300 players, 19 hours)
-  through the checks: each ban sits well above what any ordinary player there reached. On that server they ban 3
-  players (two macro users and one who tripped six checks) and nobody on ML alerts alone.
+* **Clear cheating counts more than borderline flags** – an ML fight that only just crossed its alert line adds
+  `weakest-fight` (0.35), a fight flagged all the way through adds 1, and in between it scales. A clear cheater is
+  punished in about as many fights as before; a player whose fights only just cross the line needs up to 3x as many.
+  Rule-check alerts always add 1. Set `weakest-fight: 1` for the old one-fight-one-violation counting.
+* **Tuned defaults** – the shipped groups were set by replaying 9 days of a real server (2,351 players, 30,000
+  fights) through the checks. Bans sit far above what any ordinary player there reached (ML groups: 4x or more, and
+  nobody there is even kicked by them). Kicks are lower on purpose: a rare wrong kick costs little.
 
 * **Groups** – each group adds up its checks' violations (check names, short names like `Instant Lunge`, or `*`).
 * **Any commands** – kick, tempban, a Discord bot command, a broadcast… as many as you like per count.

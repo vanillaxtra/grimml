@@ -7,7 +7,16 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-04
+
 ### Added
+
+- **Punishments weigh how clearly a fight was flagged.** New `punishments.weakest-fight` (default 0.35, also per
+  group): a flagged ML fight adds 0.35 violations when it only just crossed its alert line, 1 when every window was
+  flagged, and scales in between with the flagged share. Rule-check alerts still add 1. Replayed on 9 days of
+  real-server telemetry, recorded cheat fights still add ~0.8-1.0 each, while real players' highest counts drop
+  (Kill Aura 1.9 -> 1.1, Aim Assist 4.3 -> 3.6). `weakest-fight: 1` restores the old counting. Thresholds are now
+  fired whenever the count passes them, so no threshold is skipped. `config-version` 6.
 
 - **GrimML kick and ban screen.** Punishment groups take `[kick]`, `[ban]` and `[ban 7d]` next to console commands.
   The player sees a short GrimML screen: "Unfair advantage: <check>", when the ban ends and how to appeal, all
@@ -32,6 +41,12 @@ servers through auto-update, so they are listed under the plugin release they sh
   `/grimml reload` says when it changed the file.
 
 ### Changed
+
+- **Default punishment thresholds re-tuned on 9 days of real-server data** (2,351 players, models v13, weakest-fight
+  0.35): macro kick 5 / ban 20 (ban was 10), aim-grid kick 10 / ban 25 (was 8 / 15), kill-aura kick 4 / ban 15
+  (kick was 6), aim kick 5 / ban 20 (kick was 8), silent-aim kick 8 (was 10). Bans are set to almost never hit a legit
+  player; kicks may now and then. On that server the ML groups kick and ban nobody; macro bans 9 players (all also
+  tripped StunRepeat) and aim-grid bans 1. Existing configs keep their own groups; the update prints the new numbers.
 
 - **Models v13: Triggerbot retrained** with two new sessions: humanised Triggerbot (50-150 ms delay, 15% miss) and a
   duel against a second player who was also cheating. Held out, it catches 10 of 11 Triggerbot sessions (8 of 9
@@ -205,7 +220,8 @@ First public release.
 - The ML checks are in beta and have flagged legit players on servers unlike the training data (other clients,
   versions and play styles). Use their alerts to decide who to watch; keep punishments for them off.
 
-[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/vanillaxtra/grimml/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/vanillaxtra/grimml/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/vanillaxtra/grimml/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/vanillaxtra/grimml/compare/v1.1.0...v1.3.0
 [1.1.0]: https://github.com/vanillaxtra/grimml/releases/tag/v1.1.0

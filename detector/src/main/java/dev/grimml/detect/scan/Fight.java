@@ -81,6 +81,20 @@ public final class Fight {
         return windows == 0 ? 0.0 : scoreSum / windows;
     }
 
+    /**
+     * How clearly a flagged stretch cleared its alert line: 0 = its flagged share is on the line, 1 = every window
+     * flagged, linear in between. The verdict already made sure the stretch is long enough to trust (Wilson bound);
+     * this only says how far over the line it was. Punishment groups weight a flagged fight by it.
+     * (Replayed on 2026-12 telemetry: recorded cheat fights median 1.0, real-server alerts on Kill Aura, Aim Assist and
+     * Triggerbot median 0.5-0.6.)
+     */
+    public static double strength(int flagged, int windows, double line) {
+        if (windows <= 0 || line >= 1.0) {
+            return 1.0;
+        }
+        return Math.max(0.0, Math.min(1.0, ((double) flagged / windows - line) / (1.0 - line)));
+    }
+
     // returns the lower end of the Wilson score interval for flagged out of n at z standard deviations
     // (doubles: n may be an effective sample size). z = 0 gives the plain share.
     static double wilsonLow(double flagged, double n, double z) {
