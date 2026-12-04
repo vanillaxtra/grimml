@@ -1,0 +1,190 @@
+legit sessions: 41 (12 vs bot)
+
+LEGIT range per signal (min / p10 / median / p90 / max)
+  pitch_frozen         n= 41     0.005    0.008    0.013    0.020    0.048
+  yaw_repeat           n= 41     0.004    0.007    0.012    0.018    0.024
+  ease_med             n= 41     0.161    0.177    0.202    0.242    0.287
+  ease_spread          n= 41     0.550    0.574    0.605    0.632    0.693
+  big_turn_rate        n= 41     5.652    7.908   17.505   24.684   34.595
+  air_swing            n= 41     0.095    0.176    0.240    0.298    0.338
+  noswing_attack       n= 41     0.000    0.000    0.000    0.000    0.000
+  swing_before_attack  n= 41     0.000    0.000    0.000    0.000    0.000
+  multi_attack_tick    n= 41     0.000    0.000    0.000    0.118    0.443
+  swap_on_attack       n= 41     0.000    0.008    0.195    0.295    0.436
+  use_on_attack        n= 41     0.000    0.000    0.004    0.036    0.072
+  cd_mode_share        n= 40     0.133    0.157    0.208    0.271    0.373
+  cd_cv                n= 40     0.231    0.423    0.579    0.726    1.547
+  cd_median            n= 40    12.000   12.000   13.000   14.000   15.500
+  hitpoint_sent        n= 41     0.000    0.000    0.000    0.000    0.000
+  sprint_kept          n= 40     0.015    0.237    0.448    0.574    0.651
+  hit_off_box          n= 41     0.145    0.174    0.257    0.347    0.370
+  aim_height_sd        n= 41     0.433    0.456    0.495    0.571    0.713
+  aim_height_med       n= 41     0.323    1.210    1.291    1.438    1.518
+  eye_aim_frac         n= 41     0.014    0.025    0.039    0.058    0.099
+  air_chunk_min        n= 41     0.067    0.100    0.183    0.283    0.417
+  air_chunk_max        n= 41     0.283    0.367    0.500    0.783    1.000
+  pf_chunk_min         n= 41     0.000    0.000    0.003    0.007    0.013
+  pf_chunk_max         n= 41     0.013    0.017    0.030    0.043    0.070
+  aim_lat_sd           n= 41     0.270    0.376    0.411    0.479    0.514
+  aim_lat_med          n= 41    -0.074   -0.017   -0.002    0.046    0.061
+  reach_p95            n= 41     2.765    2.852    3.024    3.285    3.518
+  react_le1            n= 41     0.201    0.248    0.327    0.402    0.483
+  react_med            n= 41     2.000    2.000    3.000    4.000    7.000
+  crit_tiny            n= 41     0.013    0.029    0.086    0.144    0.173
+  burst_mean           n= 41     1.093    1.279    1.484    1.617    1.683
+  gap_p95              n= 41    51.000   52.000   54.000   59.000   63.000
+
+==== doomsday | Aim Assist  (8 sessions: m5e1b5c35/human, mac127aec/human, mb913f5ca/human, mcf36f647/human, mde682af5/human, mff3508c5/human, m075c9810/bot, m2fb6453b/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  big_turn_rate         0.03   0.00     88%      3.017     17.505
+  air_chunk_max         0.07   0.05     25%      0.325      0.500
+  swap_on_attack        0.09   0.22      0%      0.004      0.195
+  crit_tiny             0.09   0.26     12%      0.019      0.086
+  yaw_repeat            0.91   0.91     25%      0.023      0.012
+  pf_chunk_min          0.87   0.85     62%      0.083      0.003
+  pf_chunk_max          0.87   0.81     62%      0.182      0.030
+  pitch_frozen          0.84   0.79     62%      0.141      0.013
+  aim_height_med        0.84   0.74      0%      1.429      1.291
+
+==== grim | Kill Aura  (4 sessions: m038a401a/human, m3ce1354f/human, m9a84bf96/human, m8ec6ae7a/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  sprint_kept           1.00   1.00    100%      0.750      0.448
+  pitch_frozen          1.00   1.00    100%      0.245      0.013
+  pf_chunk_min          1.00   1.00    100%      0.115      0.003
+  pf_chunk_max          1.00   1.00    100%      0.378      0.030
+  eye_aim_frac          1.00   1.00    100%      0.425      0.039
+  air_swing             0.00   0.00    100%      0.007      0.240
+  air_chunk_min         0.00   0.00    100%      0.000      0.183
+  air_chunk_max         0.00   0.00    100%      0.033      0.500
+  aim_height_med        1.00   1.00    100%      1.619      1.291
+
+==== liquidbounce | Kill Aura  (1 sessions: m84b086b9/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  yaw_repeat            1.00   1.00    100%      0.027      0.012
+  reach_p95             1.00   1.00    100%      4.565      3.024
+  pf_chunk_min          1.00   1.00    100%      0.017      0.003
+  hit_off_box           1.00   1.00    100%      0.389      0.257
+  gap_p95               1.00   1.00    100%     64.000     54.000
+  eye_aim_frac          1.00   1.00    100%      0.282      0.039
+  ease_spread           0.00   0.00    100%      0.546      0.605
+  crit_tiny             0.00   0.00    100%      0.000      0.086
+  cd_mode_share         1.00   1.00    100%      0.512      0.208
+
+==== newclient | Triggerbot  (2 sessions: m29a86dee/human, m40fa3bb0/human)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  sprint_kept           1.00   1.00    100%      0.693      0.448
+  hit_off_box           1.00   1.00    100%      0.419      0.257
+  air_swing             0.00   0.00    100%      0.049      0.240
+  air_chunk_min         0.00   0.00    100%      0.042      0.183
+  air_chunk_max         0.00   0.00    100%      0.117      0.500
+  gap_p95               0.99   1.00     50%     64.000     54.000
+  aim_lat_sd            0.99   1.00     50%      0.519      0.411
+  ease_spread           0.02   0.04     50%      0.526      0.605
+  yaw_repeat            0.94   0.92      0%      0.020      0.012
+
+==== prestige | Aim Assist  (4 sessions: m1eaa1d2d/bot, m5123c635/bot, m8f52a835/bot, mff6051d6/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  react_med             0.95   0.91      0%      5.250      3.000
+  pitch_frozen          0.94   0.85     75%      0.083      0.013
+  crit_tiny             0.09   0.23      0%      0.023      0.086
+  swap_on_attack        0.11   0.27      0%      0.007      0.195
+  cd_cv                 0.89   0.94      0%      0.665      0.579
+  pf_chunk_max          0.89   0.85     75%      0.123      0.030
+  react_le1             0.12   0.15      0%      0.229      0.327
+  sprint_kept           0.88   0.85      0%      0.591      0.448
+  pf_chunk_min          0.86   0.81     75%      0.047      0.003
+
+==== prestige | Aim Assist rotate-only  (7 sessions: m0ee3763e/bot, m23f2b7a7/bot, m37c52816/bot, me775aea8/bot, m7884b59f/bot, m8955e6ae/human, ma70035ca/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  aim_lat_sd            0.14   0.17      0%      0.344      0.411
+  aim_lat_med           0.18   0.23      0%     -0.028     -0.002
+  air_chunk_max         0.20   0.27     14%      0.367      0.500
+  swap_on_attack        0.22   0.60      0%      0.056      0.195
+  crit_tiny             0.22   0.56     14%      0.037      0.086
+  ease_spread           0.23   0.39      0%      0.587      0.605
+  big_turn_rate         0.75   0.61      0%     21.745     17.505
+  pitch_frozen          0.74   0.56     14%      0.019      0.013
+  pf_chunk_min          0.74   0.67     14%      0.010      0.003
+
+==== prestige | Auto Lunge  (4 sessions: m040a616d/human, m54e35fb3/human, ma8352fe2/human, mee87b920/human)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  burst_mean            1.00   1.00    100%      1.889      1.484
+  air_swing             0.00   0.00    100%      0.005      0.240
+  pf_chunk_min          0.99   1.00     50%      0.020      0.003
+  pitch_frozen          0.96   0.98      0%      0.027      0.013
+  gap_p95               0.84   0.80     75%     94.325     54.000
+  yaw_repeat            0.66   0.65     25%      0.013      0.012
+  big_turn_rate         0.34   0.25     25%      9.783     17.505
+  pf_chunk_max          0.60   0.46      0%      0.032      0.030
+
+==== prestige | Auto Shield Breaker  (8 sessions: m2ebed745/bot, m5d184039/bot, m88e02374/bot, mc653123f/bot, mc6c469ee/bot, meef9a752/bot, mb51208a3/human, mfcea5ed4/human)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  multi_attack_tick     0.88   0.93     62%      0.472      0.000
+  eye_aim_frac          0.88   0.81     25%      0.059      0.039
+  crit_tiny             0.15   0.41     25%      0.030      0.086
+  gap_p95               0.84   0.83      0%     58.000     54.000
+  air_chunk_max         0.18   0.27     38%      0.300      0.500
+  big_turn_rate         0.79   0.64      0%     24.770     17.505
+  sprint_kept           0.78   0.79     12%      0.595      0.448
+  aim_height_med        0.76   0.61      0%      1.419      1.291
+  air_swing             0.27   0.16     12%      0.162      0.240
+
+==== prestige | Kill Aura  (3 sessions: m4ca53577/bot, m71ac0f6c/bot, md48e6cee/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  react_med             0.00   0.00    100%      0.000      3.000
+  react_le1             1.00   1.00    100%      0.643      0.327
+  hit_off_box           1.00   1.00    100%      0.457      0.257
+  air_swing             0.00   0.00    100%      0.018      0.240
+  air_chunk_min         0.00   0.00    100%      0.000      0.183
+  air_chunk_max         0.00   0.00    100%      0.050      0.500
+  aim_height_med        1.00   1.00    100%      1.565      1.291
+  big_turn_rate         0.99   1.00     67%     39.038     17.505
+  ease_spread           0.98   1.00     33%      0.668      0.605
+
+==== prestige | Silent Aim  (7 sessions: m9b2c5f40/bot, ma0c07d9a/bot, ma626a0ea/bot, mbef357b6/bot, mcbe005b3/bot, mb6d13c08/bot, mcebfac2b/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  reach_p95             0.02   0.01     57%      2.729      3.024
+  air_chunk_max         0.05   0.03     43%      0.300      0.500
+  ease_spread           0.88   0.96      0%      0.644      0.605
+  swap_on_attack        0.13   0.31      0%      0.011      0.195
+  hit_off_box           0.87   0.86     57%      0.400      0.257
+  react_med             0.13   0.07     29%      2.000      3.000
+  react_le1             0.85   0.89     29%      0.408      0.327
+  multi_attack_tick     0.83   1.00      0%      0.013      0.000
+  air_chunk_min         0.20   0.02      0%      0.117      0.183
+
+==== prestige | Triggerbot  (9 sessions: m051a9a47/bot, m1ca0279f/bot, m4f107966/bot, m61b69c50/bot, md837c8ae/human, m20c1d5c4/bot, m3bd5b753/bot, m2693c4b6/human, m3a6ac317/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  air_chunk_min         0.01   0.00     89%      0.000      0.183
+  cd_median             0.98   1.00     78%     17.000     13.000
+  air_swing             0.05   0.01     78%      0.008      0.240
+  swap_on_attack        0.11   0.24      0%      0.003      0.195
+  ease_med              0.89   1.00      0%      0.245      0.202
+  crit_tiny             0.16   0.31     11%      0.024      0.086
+  air_chunk_max         0.17   0.20     78%      0.033      0.500
+  gap_p95               0.81   0.78      0%     57.000     54.000
+  cd_mode_share         0.21   0.01      0%      0.162      0.208
+
+==== vape | Kill Aura  (2 sessions: me72e2db4/bot, mbde1d9a4/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  ease_spread           0.00   0.00    100%      0.504      0.605
+  cd_median             1.00   1.00    100%     16.500     13.000
+  air_swing             0.00   0.00    100%      0.019      0.240
+  air_chunk_min         0.00   0.00    100%      0.000      0.183
+  air_chunk_max         0.00   0.00    100%      0.100      0.500
+  aim_height_sd         0.95   1.00      0%      0.615      0.495
+  gap_p95               0.92   0.92      0%     60.000     54.000
+  multi_attack_tick     0.91   1.00      0%      0.101      0.000
+  ease_med              0.91   1.00     50%      0.280      0.202
+
+==== vape | Triggerbot  (2 sessions: m32255cf7/bot, mb6f7372c/bot)
+  signal                 AUC  vsBot  beyond  cheat med  legit med
+  air_swing             0.00   0.00    100%      0.001      0.240
+  air_chunk_min         0.00   0.00    100%      0.000      0.183
+  air_chunk_max         0.00   0.00    100%      0.008      0.500
+  aim_lat_med           0.01   0.00     50%     -0.077     -0.002
+  pitch_frozen          0.91   0.83      0%      0.029      0.013
+  pf_chunk_max          0.91   0.85      0%      0.053      0.030
+  swap_on_attack        0.15   0.40      0%      0.022      0.195
+  ease_spread           0.15   0.29      0%      0.582      0.605
+  cd_mode_share         0.81   0.62     50%      0.331      0.208
