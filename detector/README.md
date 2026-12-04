@@ -10,7 +10,10 @@ every player in a fight with the models trained in `../training` and alerts staf
 
 1. Build with `mvn clean package` in the repo root, then copy `detector/target/GrimML-1.1.0.jar` to `plugins/`.
 2. Needs **GrimAC**, Paper 1.21+ and Java 21.
-3. Start the server. `plugins/GrimML/config.yml` is created; the defaults are fine.
+3. Start the server. `plugins/GrimML/config.yml` is created; the defaults are fine. When you update GrimML, your
+   config.yml updates itself: new settings are added with their comments, your values are kept, mistakes such as
+   tab indents or unquoted colour codes are fixed and listed in the console, and the old file is saved as
+   `config_backup_v<version>.yml`.
 
 The recorder (`recorder/`, plugin `grimmlrecorder`) only makes training data and is not needed to detect.
 
@@ -37,6 +40,13 @@ the player's recent swaps or hits that matched the cheat's pattern.
   A group adds up the violations of all its checks, which decay over time and survive relogging. One violation = one
   flagged fight (ML checks) or one alert (rule checks). Every punishment also posts a red "GrimML Punishment" embed to
   the webhook with the commands that ran (`webhook.punishments`). `/grimml status <player>` shows their counts.
+- Kick and ban screen: put `[kick]`, `[ban]` or `[ban 7d]` (s, m, h, d, w) in a group instead of a command. The
+  player is removed with GrimML's screen ("Unfair advantage: Kill Aura", when the ban ends, how to appeal), every line
+  editable in `punishments.screen`. Kicks and bans go to LiteBans or AdvancedBan (any fork) when installed, so they
+  are in its history and `/unban` works (GrimML swaps the plugin's kick screen for its own; the plugin shows
+  `ban-plugin-reason` on rejoin); otherwise to the server's own ban list (vanilla
+  `/pardon` and `/banlist`, EssentialsX), and a GrimML-banned player sees GrimML's screen again when they try to
+  rejoin. `ban-plugin` forces one. Other bans keep their own screens.
   The old flat `punishments.at-violations` still works, counted over every check together.
 - Grim's API (1.3.x) has no way to add a third-party check to Grim's own check list, so `/grim` commands, Grim's
   `punishments.yml` and Grim's violation history do not know about these checks.
@@ -46,7 +56,7 @@ the player's recent swaps or hits that matched the cheat's pattern.
 | `/grimml alerts` | `grimml.alerts` | turn your alerts on or off |
 | `/grimml status [player]` | `grimml.admin` | checks, models, and whether a player is scanned |
 | `/grimml update` | `grimml.admin` | download newer models now |
-| `/grimml reload` | `grimml.admin` | reload config.yml |
+| `/grimml reload` | `grimml.admin` | reload config.yml (updating and repairing it first) |
 
 `/gml` is a short alias. Every option tab-completes.
 
@@ -72,13 +82,18 @@ Creative/spectator and Floodgate (Bedrock) players are skipped.
    except a tick counter and sending chat.
 3. A window counts as flagged when its score passes the model's window threshold (5% of legit windows).
 4. A **fight** is judged once per block of 120 windows (4 min of fighting) and once when it ends (20 s without a
-   scored window). It is flagged when that stretch has at least 20 windows and its flagged share reaches
-   `alert_share`, which is set above every legit fight seen in testing. Judging whole stretches is how training
-   measures a fight; re-testing after every window (GrimML before 1.1.0) gave long legit fights a new chance to cross
-   the line every 2 s. `scan.fight-block-windows` and `scan.fight-min-windows` in `config.yml`.
-   **Early alert:** after 10 windows (~20 s) a fight is flagged at once if it is clearly over the line: the low end
-   of its share's confidence interval (Wilson, z = 3) already reaches `alert_share`. Then that block is not judged
-   again. On recorded fights this flags most cheaters in 20-30 s instead of 4 min with no extra legit alerts.
+   scored window). It is flagged when that stretch has at least 20 windows and the low end of its flagged share's
+   confidence interval (Wilson, z = `scan.judge-z`, 1.64) reaches `alert_share`, which is set above every legit fight
+   seen in testing. Judging whole stretches is how training measures a fight; re-testing after every window (GrimML
+   before 1.1.0) gave long legit fights a new chance to cross the line every 2 s. `scan.fight-block-windows` and
+   `scan.fight-min-windows` in `config.yml`.
+   **Overlap:** windows are 8 s long and scored every 2 s, so each moment sits in about 4 windows and neighbouring
+   windows are not independent. Both intervals count a stretch of n windows as n / `scan.window-overlap` (4) samples.
+   Treating them as independent (`window-overlap: 1`, `judge-z: 0`, the old rule) flagged 4-20x more players on
+   real-server telemetry.
+   **Early alert:** after at least 10 windows a fight is flagged at once if it is clearly over the line: the low end
+   of its share's confidence interval (z = 3) already reaches `alert_share`. Then that block is not judged again.
+   With the overlap correction a blatant cheater needs about 15-40 windows (30-80 s) of fighting.
    `scan.early-alert-z` (0 turns it off) and `scan.early-alert-min-windows`.
 
 The Java feature code and model reader are checked against Python on real windows every build

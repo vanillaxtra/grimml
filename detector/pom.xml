@@ -165,6 +165,26 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>sanctions-self-check</id>
+                        <phase>test</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>dev.grimml.detect.grim.SanctionsSelfCheck</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <skip>${skipTests}</skip>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>config-update-self-check</id>
+                        <phase>test</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>dev.grimml.detect.config.ConfigUpdateSelfCheck</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <skip>${skipTests}</skip>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>overlay-self-check</id>
                         <phase>test</phase>
                         <goals><goal>java</goal></goals>

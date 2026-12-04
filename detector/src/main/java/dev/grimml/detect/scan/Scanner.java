@@ -59,12 +59,13 @@ public final class Scanner implements Runnable {
     }
 
     public record Settings(int frameCap, int minAttacks, int minFrames, long fightGapMs, int blockWindows,
-                           int judgeMinWindows, double earlyZ, int earlyMinWindows) {
+                           int judgeMinWindows, double earlyZ, int earlyMinWindows, Fight.Rule rule) {
         public Settings {
             judgeMinWindows = Math.max(1, judgeMinWindows);
             earlyZ = Math.max(0.0, earlyZ);
             earlyMinWindows = Math.max(1, earlyMinWindows);
             blockWindows = Math.max(judgeMinWindows, blockWindows);
+            rule = rule == null ? Fight.Rule.PLAIN : rule;
         }
     }
 
@@ -265,7 +266,7 @@ public final class Scanner implements Runnable {
                     }
                     Fight fight = mine.computeIfAbsent(m.checkName(), k -> new Fight());
                     report(id, m, fight.add(now, score, m.windowThreshold(), m.alertShare(), s.blockWindows(),
-                            minWindows(s, m), gapNs, s.earlyZ(), s.earlyMinWindows()));
+                            minWindows(s, m), gapNs, s.earlyZ(), s.earlyMinWindows(), s.rule()));
                     sink.live(id, m.checkName(), fight.windows(), fight.flagged(), fight.meanScore());
                 }
                 if (collect) {
@@ -306,7 +307,7 @@ public final class Scanner implements Runnable {
                     it.remove(); // the check was turned off or its model is gone
                     continue;
                 }
-                report(e.getKey(), m, f.getValue().expire(now, m.alertShare(), minWindows(s, m), gapNs));
+                report(e.getKey(), m, f.getValue().expire(now, m.alertShare(), minWindows(s, m), gapNs, s.rule()));
             }
         }
     }

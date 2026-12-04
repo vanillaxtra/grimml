@@ -16,10 +16,31 @@ public final class Fight {
     private double scoreSum;
     private boolean alerted;
 
+    /**
+     * How sure a stretch must be before it alerts.
+     *
+     * @param overlap windows that share each tick (8 s windows scored every 2 s = 4). Neighbouring windows are not
+     *                independent, so a stretch of n windows counts as n / overlap samples. 1 = treat them as independent.
+     * @param judgeZ  z of the Wilson lower bound when a block or fight ends; 0 = the plain share of flagged windows
+     */
+    public record Rule(double overlap, double judgeZ) {
+        public static final Rule PLAIN = new Rule(1.0, 0.0);
+
+        public Rule {
+            overlap = Math.max(1.0, overlap);
+            judgeZ = Math.max(0.0, judgeZ);
+        }
+
+        // true when flagged out of n is surely at or over the line at z
+        boolean over(int flagged, int n, double z, double line) {
+            return wilsonLow(flagged / overlap, n / overlap, z) >= line;
+        }
+    }
+
     // adds one scored window and returns the verdict when this window closes or alerts it early
     public Verdict add(long now, double score, double windowThreshold, double alertShare,
-                       int blockWindows, int minWindows, long gapNs, double earlyZ, int earlyMinWindows) {
-        Verdict ended = expire(now, alertShare, minWindows, gapNs);
+                       int blockWindows, int minWindows, long gapNs, double earlyZ, int earlyMinWindows, Rule rule) {
+        Verdict ended = expire(now, alertShare, minWindows, gapNs, rule);
         lastSeenNanos = now;
         windows++;
         scoreSum += score;
@@ -27,10 +48,10 @@ public final class Fight {
             flagged++;
         }
         if (windows >= blockWindows) {
-            return judge(alertShare, minWindows);
+            return judge(alertShare, minWindows, rule);
         }
         if (ended == null && earlyZ > 0 && !alerted && windows >= earlyMinWindows
-                && wilsonLow(flagged, windows, earlyZ) >= alertShare) {
+                && rule.over(flagged, windows, earlyZ, alertShare)) {
             alerted = true;
             return new Verdict(windows, flagged, scoreSum / windows, true);
         }
@@ -38,11 +59,11 @@ public final class Fight {
     }
 
     // judges and clears the stretch if the fight has ended (nothing scored for longer than gapNs), else null.
-    public Verdict expire(long now, double alertShare, int minWindows, long gapNs) {
+    public Verdict expire(long now, double alertShare, int minWindows, long gapNs, Rule rule) {
         if (windows == 0 || now - lastSeenNanos <= gapNs) {
             return null;
         }
-        return judge(alertShare, minWindows);
+        return judge(alertShare, minWindows, rule);
     }
 
     // returns the number of windows
@@ -60,8 +81,9 @@ public final class Fight {
         return windows == 0 ? 0.0 : scoreSum / windows;
     }
 
-    // returns the lower end of the Wilson score interval for flagged out of n at z standard deviations.
-    static double wilsonLow(int flagged, int n, double z) {
+    // returns the lower end of the Wilson score interval for flagged out of n at z standard deviations
+    // (doubles: n may be an effective sample size). z = 0 gives the plain share.
+    static double wilsonLow(double flagged, double n, double z) {
         double p = (double) flagged / n;
         double z2 = z * z;
         double centre = p + z2 / (2.0 * n);
@@ -69,9 +91,9 @@ public final class Fight {
         return (centre - spread) / (1 + z2 / n);
     }
 
-    private Verdict judge(double alertShare, int minWindows) {
+    private Verdict judge(double alertShare, int minWindows, Rule rule) {
         Verdict v = windows < minWindows || alerted ? null
-                : new Verdict(windows, flagged, scoreSum / windows, (double) flagged / windows >= alertShare);
+                : new Verdict(windows, flagged, scoreSum / windows, rule.over(flagged, windows, rule.judgeZ(), alertShare));
         alerted = false;
         windows = 0;
         flagged = 0;

@@ -1,0 +1,198 @@
+# GrimML - machine-learning combat checks for Grim Anticheat
+# Detects Kill Aura, Aim Assist, Triggerbot, Silent Aim, Instant Lunge and Auto Shield Breaker.
+# Beta: the models are trained on a small number of players. Alerts are safe to use; keep punishments off
+# until you have checked the alerts on your own server.
+# Permissions: grimml.alerts, grimml.alerts.sound, grimml.notify, grimml.admin, grimml.bypass, grimml.bypass.<check>
+
+# do not change: tells GrimML which settings this file has (a warning on startup means new settings were added)
+config-version: 1
+
+# tell the console and players with grimml.update.notify when a new GrimML release is on GitHub
+update-checker: true
+
+models:
+  # newest models are downloaded from here (checked every few minutes, off the main thread);
+  # the copy bundled in the jar is used until then, and if the download fails
+  auto-update: true
+  manifest-url: "https://raw.githubusercontent.com/vanillaxtra/grimml/main/models/manifest.json"
+  check-every-minutes: 15
+
+window:
+  # frames per window; must match the recorder's ring-capacity used for training (160 = 8 s)
+  frames: 160
+
+scan:
+  interval-ms: 2000      # how often windows are scored (the recorder wrote a window every 2 s)
+  min-attacks: 2         # windows with fewer attacks are not scored
+  min-frames: 40
+  fight-gap-ms: 20000    # this long without attacking starts a new fight
+  skip-bedrock: true     # Floodgate players are never scanned
+
+# AimGrid: real mouse rotation is a whole number of sensitivity steps; aim assist adds rotation that is not.
+# Each player's step is learned from their own rotation (also outside fights), then a running score adds up
+# off-grid rotation while they fight. It alerts when the score reaches alert-score AND the off-grid rotation leans
+# toward the opponent (zoom, cinematic camera and odd mice are off-grid in both directions). Players whose rotation
+# fits no mouse grid (controllers, cinematic camera) are skipped. Calibrated on recorded fights: legit never
+# passed 2.3, aim assist reached 20 within 1.5-6 s once the step was known.
+aim-grid:
+  enabled: true
+  legit-off-rate: 0.01     # expected off-grid share for a legit player (measured 0.0-0.2%)
+  cheat-off-rate: 0.10     # off-grid share the test is tuned to catch (measured aim assist 19-26%)
+  alert-score: 20.0
+  min-toward-bias: 0.05
+  alert-cooldown-ms: 15000
+
+# LungeRate: Instant Lunge (Prestige, Grim) swaps to the spear, jabs and swaps back as one macro. A swap-lunge is a
+# spear jab within 150 ms of a hotbar swap to the spear. By hand the swap -> jab -> swap back chain takes time:
+# ~700 recorded legit swap-lunges (spear-mace duel, a deliberate "as fast as possible" session) were never under
+# 345 ms apart; Instant Lunge at 0-0, 20-70 and 30-90 ms delay chained them 100-250 ms apart and alerted in every
+# session. Holding the spear and jabbing without swapping never counts, so players who never lunge cannot flag.
+lunge-rate:
+  enabled: true
+  fast-ms: 300             # a gap between swap-lunges under this counts as fast
+  min-ms: 75               # gaps under this are packets bunched by lag and do not count
+  count: 6                 # fast gaps needed ...
+  window-ms: 30000         # ... within this long
+  alert-cooldown-ms: 15000 # per check, shared by lunge-rate, lunge-hold and swap-order
+
+# LungeHold: the spear held for exactly one client tick (swap in, jab, swap back on the next tick). By hand this is
+# rare (2 of 182 swap-lunges in a legit spear-mace fight); Instant Lunge does it on 34-100% at 0-90 ms delay, however
+# slowly the lunges are chained. Needs 1.21.2+ clients (client ticks).
+lunge-hold:
+  enabled: true
+  count: 5                 # one-tick holds ...
+  of: 10                   # ... among this many latest swap-lunges
+
+# SwapOrder: a hotbar swap sent after an attack or spear jab in the same client tick. The vanilla client sends hotbar
+# changes before attacks inside one tick, so this never happens by hand (0 in ~1400 recorded legit hits and swaps);
+# a client that swaps, hits and swaps back inside one tick (any swap macro, any client) does it every time.
+# Needs 1.21.2+ clients (client ticks).
+swap-order:
+  enabled: true
+  count: 2                 # same-tick swaps after an attack ...
+  window-ms: 60000         # ... within this long
+
+# AxeHold: Auto Shield Breaker swaps to the axe, hits the shield and swaps away on the very next client tick. An axe
+# hold is a swap to the axe with at least one hit on a player, ended by the swap away. By hand that swap comes 2+ ticks
+# after the hit on 92-97% of fast stuns against a shielding bot (3 sessions, ~220 axe holds, 0 alerts); Prestige Auto
+# Shield Breaker does it 1 tick later on 63-98% (6 sessions, every setting, 6-17 alerts each). Grim's shield breaker
+# swaps back after 2 ticks, like a fast hand, and is not caught by this. Needs 1.21.2+ clients (client ticks).
+# Shares lunge-rate.alert-cooldown-ms.
+axe-hold:
+  enabled: true
+  count: 6                 # one-tick swap-outs after an axe hit ...
+  of: 10                   # ... among this many latest axe holds
+
+alerts:
+  # Who sees alerts: players with grimml.alerts (op by default); /grimml alerts turns your own on or off.
+  # Players with grimml.alerts.sound also hear the sound below.
+  #
+  # Placeholders (chat, hover, click, webhook and punishments):
+  #   %player% %uuid% %check% (short name, e.g. Kill Aura) %check_name% (e.g. MLKillAura) %description%
+  #   %confidence% (0-100) %vl% %verbose% %ping% %version% (client version) %brand% %tps% %grimml_version%
+  # Confidence: for ML checks, the model's average cheat score over the fight; for rule checks, the share of the
+  # player's recent swaps or hits that matched the cheat's pattern.
+  # Colours: & codes, &#rrggbb hex, or MiniMessage tags.
+  prefix: "&bGrimML &8»"
+  format: "%prefix% &f%player% &7flagged &b%check% &8(&f%confidence%%&8) &7x%vl%"
+  # shown when hovering over the alert
+  hover:
+    - "&b%check% &8(%check_name%)"
+    - "&7%description%"
+    - ""
+    - "&7Confidence: &f%confidence%%"
+    - "&7Violations: &f%vl%"
+    - "&7Details: &f%verbose%"
+    - "&7Ping: &f%ping% ms &8| &7Client: &f%version% %brand%"
+    - ""
+    - "&eClick to teleport to %player%"
+  # run by the staff member who clicks the alert; "" = nothing happens on click
+  click-command: "/tp %player%"
+  console: true
+  sound:
+    name: "block.note_block.pling"   # any Minecraft sound id; "" = no sound
+    volume: 1.0
+    pitch: 1.0
+  decay-per-minute: 0.05
+
+# Discord webhook, laid out exactly like Grim's own (Grim's discord.yml), so GrimML alerts sit next to Grim's.
+webhook:
+  enabled: true
+  url: ""                   # "" = use Grim's webhook url when use-grim-webhook is true
+  use-grim-webhook: true
+  embed-title: "**GrimML Alert**"
+  embed-color: "#00FFFF"
+  embed-thumbnail-url: "https://crafthead.net/helm/%uuid%"
+  embed-image-url: ""
+  embed-footer-text: "GrimML v%grimml_version%"
+  embed-footer-url: "https://grim.ac/images/grim.png"
+  include-timestamp: true
+  include-verbose: true     # adds a "Verbose" field with the confidence and details
+  violation-content:
+    - "**Player**: `%player%`"
+    - "**Check**: %check_name%"
+    - "**Violations**: %violations%"
+    - "**Client Version**: %version%"
+    - "**Brand**: `%brand%`"
+    - "**Ping**: %ping%"
+    - "**TPS**: %tps%"
+  # a second embed every time punishment commands run (kicks, bans, anything in punishments)
+  punishments:
+    enabled: true
+    embed-title: "**GrimML Punishment**"
+    embed-color: "#FF0000"
+    include-verbose: true
+    content:
+      - "**Player**: `%player%`"
+      - "**Punishment**: %group% at %group_vl% violations"
+      - "**Last check**: %check_name% (%confidence%%)"
+      - "**Commands**: `%commands%`"
+      - "**Client Version**: %version%"
+      - "**Ping**: %ping%"
+
+# Console commands when a player reaches a number of violations. One violation = one flagged fight (ML checks) or
+# one alert (rule checks). Each group adds up the violations of its checks and loses decay-per-minute of them every
+# minute (0.05 = one violation per 20 minutes); leaving and rejoining does not reset them.
+# checks: MLKillAura MLAimAssist MLTriggerbot MLSilentAim AimGrid LungeRate LungeHold SwapOrder AxeHold,
+#   or short names: Kill Aura, Aim Assist (MLAimAssist + AimGrid), Triggerbot, Silent Aim,
+#   Instant Lunge (LungeRate + LungeHold), Swap Macro (SwapOrder), Shield Breaker (AxeHold), or "*" for every check.
+# Commands run from the console with the alert placeholders plus %group% and %group_vl%; a leading / is optional.
+# Use your ban plugin's commands (tempban needs one, e.g. EssentialsX or LiteBans). Every punishment is posted to the
+# webhook (see webhook.punishments). Beta: keep this off until the alerts look right on your server.
+punishments:
+  enabled: false
+  groups:
+    # Instant Lunge and Swap Macro never flagged a legit player in testing
+    instant-lunge:
+      checks: [Instant Lunge, Swap Macro]
+      at-violations:
+        3:
+          - "kick %player% Unfair advantage (%check%)"
+        6:
+          - "ban %player% Unfair advantage (%check%)"
+    # Shield Breaker has flagged a few very fast legit players, so it waits longer
+    shield-breaker:
+      checks: [Shield Breaker]
+      at-violations:
+        4:
+          - "kick %player% Unfair advantage (%check%)"
+        8:
+          - "ban %player% Unfair advantage (%check%)"
+    # ML checks: one false flag per fight is possible, so act only on many
+    kill-aura:
+      checks: [Kill Aura]
+      at-violations:
+        5:
+          - "kick %player% Unfair advantage (%check%)"
+    aim:
+      checks: [Aim Assist, Triggerbot]
+      at-violations:
+        6:
+          - "kick %player% Unfair advantage (%check%)"
+    silent-aim:
+      enabled: false
+      checks: [Silent Aim]
+      decay-per-minute: 0.1
+      at-violations:
+        8:
+          - "kick %player% Unfair advantage (%check%)"

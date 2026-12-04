@@ -7,7 +7,45 @@ servers through auto-update, so they are listed under the plugin release they sh
 
 ## [Unreleased]
 
+### Added
+
+- **GrimML kick and ban screen.** Punishment groups take `[kick]`, `[ban]` and `[ban 7d]` next to console commands.
+  The player sees a short GrimML screen: "Unfair advantage: <check>", when the ban ends and how to appeal, all
+  editable under `punishments.screen` (MiniMessage or & colours). Kicks and bans go to LiteBans or AdvancedBan
+  (AdvancedBan, AdvancedBanZ, AdvancedBanX, AdvancedBanC) when one is installed, with the reason `Unfair advantage:
+  Kill Aura (GrimML)`, so they are in its history; the player still sees GrimML's screen (GrimML swaps it in when the
+  plugin kicks, and kicks itself if the plugin has not within 5 s); otherwise to the server's own ban list, so vanilla `/pardon`, `/banlist` and EssentialsX see them, and
+  a GrimML-banned player trying to rejoin gets the same screen. The default punishment groups now use `[kick]` and
+  `[ban]`; existing groups and their commands are kept as they are.
+- **config.yml updates and repairs itself.** On start and on `/grimml reload`, an older config.yml (any version,
+  including files from before `config-version` existed) is brought up to date: new settings are added in their place
+  with their comments and defaults, your values are kept, and the previous file is saved as
+  `config_backup_v<version>.yml`. Your `punishments.groups` are copied line for line, comments included, and the
+  default groups are never added back. Settings renamed before version 1 are moved (`alerts.webhook-url` ->
+  `webhook.url`, `alerts.use-grim-webhook` -> `webhook.use-grim-webhook`, the old flat `punishments.at-violations` ->
+  `punishments.groups.all`).
+- **Common config mistakes are fixed instead of silently ignored**, each listed in the console: tab indents, colour
+  codes and placeholders left unquoted (`prefix: &bName` loads as a YAML anchor and loses its text), numbers or
+  true/false written as text, `yes`/`on`/`off`, one line where a list goes, numbers out of range, bad hex colours,
+  `delay-seconds` min above max, and settings that do not exist (with a "did you mean" for typos). A file that
+  still cannot be read is left untouched and GrimML runs on the defaults, with the YAML error in the console.
+  `/grimml reload` says when it changed the file.
+
 ### Changed
+
+- **Models v13: Triggerbot retrained** with two new sessions: humanised Triggerbot (50-150 ms delay, 15% miss) and a
+  duel against a second player who was also cheating. Held out, it catches 10 of 11 Triggerbot sessions (8 of 9
+  before) and flags 5% of real-server players at its alert line. Aim Assist, Silent Aim and Kill Aura are unchanged.
+
+- **ML checks flag far fewer legit players: fights are judged with overlapping windows counted correctly.** Windows are
+  8 s long and scored every 2 s, so neighbouring windows share most of their ticks, but the early alert and the
+  block/fight-end verdict treated each one as independent evidence. Both now count n windows as n / 4 samples, and a
+  block or fight alerts only when the low end of its flagged share (Wilson, z 1.64) reaches the line. Replayed on a
+  week of real-server telemetry (2,351 players), flagged players fall from 23.5% to 1.2% (Triggerbot), 12.3% to 3.2%
+  (Silent Aim), 6.6% to 1.0% (Kill Aura) and 4.7% to 1.0% (Aim Assist). On the recorded cheat sessions, 32 of 38 are
+  still caught (Triggerbot 6 of 10, was 9). Early alerts come after 30-80 s of clear cheating instead of 20-30 s.
+  New settings `scan.window-overlap: 4.0` and `scan.judge-z: 1.64` (`1.0` and `0` restore the old rule);
+  `config-version` is now 5.
 
 - **Profile page: crosshair → hit is now a reaction time within reach.** It counts from the moment the opponent became
   hittable (crosshair on them *and* within 3 blocks of their hitbox) to the hit, so walking up while aiming at someone

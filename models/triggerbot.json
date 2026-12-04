@@ -24,16 +24,16 @@
     "click_gap_entropy",
     "click_double_frac"
   ],
-  "window_threshold_fpr5": 0.7746060671912728,
-  "window_threshold_fpr1": 0.9069517422267936,
-  "fight_line_share": 0.16599999999999995,
+  "window_threshold_fpr5": 0.7752574863080695,
+  "window_threshold_fpr1": 0.8877660802198156,
+  "fight_line_share": 0.19230769230769232,
   "fight_min_windows": 10,
-  "held_out_core_auc": 0.9327118015051307,
-  "cheat_windows": 989,
-  "cheat_segments": 4,
-  "legit_windows": 989,
-  "legit_chunks": 38,
+  "held_out_core_auc": 0.872892526566897,
+  "cheat_windows": 2511,
+  "cheat_segments": 11,
+  "legit_windows": 2511,
+  "legit_chunks": 107,
   "use": "score each 8 s window; flag a fight when >= fight_line_share of its windows (min fight_min_windows) score >= window_threshold_fpr5",
-  "warning": "PIPELINE TEST ONLY: one cheat operator on one client. Do not ban on this model.",
-  "built": ""
+  "warning": "Trained on one cheat operator's sessions. Do not ban on this model alone.",
+  "built": "20261204_010904"
 }

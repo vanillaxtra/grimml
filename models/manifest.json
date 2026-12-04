@@ -1,7 +1,7 @@
 {
-  "version": 12,
-  "published": "2026-11-29 00:39 UTC",
-  "source_run": "kill_aura/20261129_003827",
+  "version": 13,
+  "published": "2026-12-04 01:14 UTC",
+  "source_run": "triggerbot/20261204_010904",
   "models": [
     {
       "module": "Aim Assist",
@@ -24,11 +24,12 @@
       "model": "triggerbot.txt",
       "meta": "triggerbot.json",
       "enabled": true,
-      "alert_share": 0.26,
-      "held_out_core_auc": 0.933,
-      "cheat_sessions_caught": "4/4",
-      "model_sha256": "dec589066d80fa1c3a2bba722854875312e1b5e886acdad6c77cfa4b056c63b7",
-      "meta_sha256": "65b1a65da76d5fb3ebc7be58046d6dc299bbc9f07076992c6e1fe36515633207"
+      "alert_share": 0.36,
+      "held_out_core_auc": 0.873,
+      "cheat_sessions_caught": "10/11",
+      "source_run": "triggerbot/20261204_010904",
+      "model_sha256": "ea73057b80bbc0241c80dbedf210a1f5a2469d1e7b5261ad0ec209524f8c5ca4",
+      "meta_sha256": "dbd6a381b2ea7d4494f4f6f7ccd7f1a9ca51bf94c94d553bab98eae746fcd32e"
     },
     {
       "module": "Silent Aim",

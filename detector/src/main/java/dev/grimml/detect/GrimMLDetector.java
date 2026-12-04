@@ -49,7 +49,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private int samples;
     private static final int ATTACK_CAP = 2048; // events kept per player (about 60-80 a second in a fight)
     // bump this when config.yml keys are added, renamed or change meaning
-    public static final int CONFIG_VERSION = 4;
+    public static final int CONFIG_VERSION = 5;
 
     private final Map<UUID, PlayerTrack> tracks = new ConcurrentHashMap<>();
     private final Map<Integer, PlayerTrack> byEntity = new ConcurrentHashMap<>();
@@ -67,6 +67,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
     private ModelStore store;
     private dev.grimml.detect.update.UpdateChecker updateChecker;
     private GrimBridge grim;
+    private dev.grimml.detect.grim.Sanctions sanctions;
     private Scanner scanner;
     private PacketBridge packets;
     private dev.grimml.detect.overlay.OverlayView overlay;
@@ -78,8 +79,7 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
-        checkConfigVersion();
+        updateConfig();
         try {
             var loaded = PacketLoader.load(getClassLoader());
             packets = loaded.bridge();
@@ -97,6 +97,9 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 () -> GrimBridge.colour(getConfig().getString("alerts.prefix", "&bGrimML &8»")));
         grim = new GrimBridge(this, bridgeSettings(),
                 p -> p.hasPermission("grimml.alerts") && !alertsOff.contains(p.getUniqueId()));
+        sanctions = new dev.grimml.detect.grim.Sanctions(this, sanctionSettings());
+        grim.sanctions(sanctions);
+        getServer().getPluginManager().registerEvents(sanctions, this);
         history = new AlertHistory(getDataFolder().toPath().resolve("history"),
                 getConfig().getBoolean("history.enabled", true), getConfig().getInt("history.keep-days", 14), getLogger());
         grim.history(history::record);
@@ -219,16 +222,14 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
         return g == null ? "GrimAC" : "GrimAC " + g.getPluginMeta().getVersion();
     }
 
-    private void checkConfigVersion() {
-        int have = getConfig().getInt("config-version", 0);
-        if (have < CONFIG_VERSION) {
-            getLogger().warning("config.yml is version " + have + ", this GrimML expects " + CONFIG_VERSION + ". New "
-                    + "settings use their defaults; compare with the config.yml in the jar (or delete yours to "
-                    + "regenerate it), then set config-version: " + CONFIG_VERSION + ".");
-        } else if (have > CONFIG_VERSION) {
-            getLogger().warning("config.yml is version " + have + ", newer than this GrimML (" + CONFIG_VERSION
-                    + "). Settings it does not know are ignored.");
-        }
+    // brings config.yml up to this version and fixes what it can (backup first), then loads it.
+    // Returns a line for /grimml reload, or null if the file did not change.
+    private String updateConfig() {
+        saveDefaultConfig();
+        String summary = dev.grimml.detect.config.ConfigFile.update(getDataFolder().toPath(), getResource("config.yml"),
+                CONFIG_VERSION, getLogger());
+        reloadConfig();
+        return summary;
     }
 
     @Override
@@ -338,7 +339,10 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 getConfig().getInt("scan.fight-block-windows", 120),
                 getConfig().getInt("scan.fight-min-windows", 20),
                 getConfig().getDouble("scan.early-alert-z", 3.0),
-                getConfig().getInt("scan.early-alert-min-windows", 10));
+                getConfig().getInt("scan.early-alert-min-windows", 10),
+                new dev.grimml.detect.scan.Fight.Rule(
+                        getConfig().getDouble("scan.window-overlap", 4.0),
+                        getConfig().getDouble("scan.judge-z", 1.64)));
     }
 
     // the overlay section (MiniMessage line formats)
@@ -407,6 +411,22 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 punish, webhook, punishmentWebhook(c, webhook),
                 c.getInt("punishments.delay-seconds.min", 0),
                 c.getInt("punishments.delay-seconds.max", 0));
+    }
+
+    // punishments.screen: what [kick] and [ban] do and the screen the player sees
+    private dev.grimml.detect.grim.Sanctions.Settings sanctionSettings() {
+        var c = getConfig();
+        String p = "punishments.screen.";
+        return new dev.grimml.detect.grim.Sanctions.Settings(
+                c.getString(p + "ban-plugin", "auto"),
+                c.getString(p + "reason", "Unfair advantage: <check>"),
+                c.getString(p + "ban-plugin-reason", "<reason> (GrimML)"),
+                c.getString(p + "appeal", "Think this is a mistake? Contact the server staff."),
+                c.isList(p + "kick") ? c.getStringList(p + "kick") : List.of("<aqua><bold>GrimML</bold></aqua>", "",
+                        "<white>You were kicked from this server", "<gray>Reason: <red><reason>"),
+                c.isList(p + "ban") ? c.getStringList(p + "ban") : List.of("<aqua><bold>GrimML</bold></aqua>", "",
+                        "<white>You are banned from this server", "<gray>Reason: <red><reason>",
+                        "<gray>Ban ends: <white><expires>"));
     }
 
     private List<Punishments.Group> punishmentGroups(ConfigurationSection ps, double defaultDecay) {
@@ -1182,9 +1202,9 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 if (!admin(sender)) {
                     return true;
                 }
-                reloadConfig();
-                checkConfigVersion();
+                String configChange = updateConfig();
                 grim.settings(bridgeSettings());
+                sanctions.settings(sanctionSettings());
                 history.settings(getConfig().getBoolean("history.enabled", true), getConfig().getInt("history.keep-days", 14));
                 if (telemetry != null) {
                     telemetry.settings(telemetrySettings());
@@ -1192,6 +1212,9 @@ public final class GrimMLDetector extends JavaPlugin implements Listener, TabCom
                 overlay.settings(overlaySettings());
                 scanner.settings(scanSettings(), gridSettings(), lungeSettings());
                 say(sender, "&7Config reloaded &8(window size and scan interval need a restart)&7.");
+                if (configChange != null) {
+                    say(sender, "&e" + configChange);
+                }
             }
             case "update" -> {
                 if (!admin(sender)) {

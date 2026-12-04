@@ -93,6 +93,7 @@ public final class GrimBridge {
     }, new ThreadPoolExecutor.DiscardPolicy());
     private volatile Settings settings;
     private volatile Consumer<AlertHistory.Entry> history = e -> { };
+    private volatile Sanctions sanctions; // [kick] / [ban] in punishment groups; null = run as console commands
 
     public GrimBridge(Plugin plugin, Settings settings, Predicate<Player> receives) {
         this.plugin = plugin;
@@ -108,6 +109,10 @@ public final class GrimBridge {
 
     public void settings(Settings s) {
         this.settings = s;
+    }
+
+    public void sanctions(Sanctions s) {
+        this.sanctions = s;
     }
 
     public List<Punishments.Group> groups() {
@@ -229,7 +234,17 @@ public final class GrimBridge {
     // main thread: runs one group's commands, posts it and records it
     private void punish(Settings s, Punishments.Fired f, Map<String, String> pph, String hook, String verbose,
                         UUID uuid, String playerName, String checkName, int pct) {
+        Sanctions sn = sanctions;
         for (String c : f.commands()) {
+            if (sn != null && Sanctions.handles(c)) {
+                log.info("punishment " + f.group().name() + " at " + f.violations() + " violations: " + c.trim());
+                try {
+                    sn.run(c, uuid, playerName, friendly(checkName));
+                } catch (RuntimeException e) {
+                    log.warning("punishment " + c.trim() + " failed: " + e);
+                }
+                continue;
+            }
             String cmd = apply(c, pph, false);
             log.info("punishment " + f.group().name() + " at " + f.violations() + " violations: " + cmd);
             try {

@@ -11,6 +11,12 @@ depend:
 # only for Grim builds made without PacketEvents inside (they need the packetevents plugin)
 softdepend:
   - packetevents
+  # [ban] in punishment groups uses these when installed (AdvancedBan forks rename the plugin)
+  - LiteBans
+  - AdvancedBan
+  - AdvancedBanZ
+  - AdvancedBanX
+  - AdvancedBanC
 commands:
   grimml:
     description: GrimML alerts, status, reload and model update
